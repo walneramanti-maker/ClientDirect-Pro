@@ -449,7 +449,7 @@ export function createApp(db) {
     const row = demoTenantByToken(db, c.params.token);
     if (!row) return html(c.res, V.messagePage('Démonstration terminée', 'Ce site a été activé ou la démonstration n’existe plus.', ['Découvrir ClientDirect Pro', '/']), 404);
     // Consultation par l'administrateur (connecté), un robot ou un logiciel de vérification de liens : jamais comptée
-    const realView = !c.session && !F.isBot(c.req);
+    const realView = !c.session && !F.isBot(c.req) && c.cookies.cdp_audit !== '1';
     if (realView) { recordDemoView(db, row); F.count(db, 'demo_vue'); }
     if (realView && row.prospect_id && config.trackDemoViews) emit(db, 'demo_vue', { entreprise: row.name, prospect_id: row.prospect_id }, row.id);
     renderSite(c, loadTenant(db, 'id', row.id), `/demo/${c.params.token}`, 'demo', c.params.token);
@@ -908,7 +908,8 @@ export function createApp(db) {
     if (newSrc && !cookies.cdp_src) extra.push(cookie('cdp_src', newSrc, { maxAge: 90 * 86400 }));
     if (newSrc && (path === '/' || path.startsWith('/metiers/'))) countVisit(db, newSrc);
     // Entonnoir : visiteurs réels (hors robots et comptes connectés), une fois par jour et par navigateur
-    c.funnel = !siteSlug && !session && !F.isBot(req);
+    // Les contrôles automatiques (marqueur cdp_audit) ne sont jamais comptés comme visiteurs réels
+    c.funnel = !siteSlug && !session && !F.isBot(req) && cookies.cdp_audit !== '1';
     if (c.funnel && method0(req) === 'GET' && (path === '/' || /^\/(metiers|territoires|exemple|tarifs|demo)(\/|$)/.test(path) || path === '/exemples')) {
       const today = new Date().toISOString().slice(0, 10);
       const own = [mainHost, config.rootDomain].filter(Boolean);

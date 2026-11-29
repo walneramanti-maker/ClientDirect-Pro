@@ -80,3 +80,11 @@ test('démonstrations : vues réelles comptées, administrateur et robots exclus
     assert.equal(n(), 1, 'vraie visite comptée');
   } finally { app.close(); }
 });
+
+test('contrôles automatiques (cookie cdp_audit=1) exclus des statistiques', async () => {
+  const { setup } = await import('./helpers.js'); const app = await setup();
+  try {
+    await app.client().get('/', { 'user-agent': 'Mozilla/5.0 (iPhone)', cookie: 'cdp_audit=1' });
+    const day = new Date().toISOString().slice(0, 10); assert.equal(funnelReport(app.db, day, day).etapes.visite, 0);
+  } finally { app.close(); }
+});
