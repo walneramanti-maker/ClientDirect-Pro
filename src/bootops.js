@@ -335,6 +335,12 @@ export function freezeCampaign3(db, log = console.log) {
   const n2 = db.run(`UPDATE campaign_items SET status='skipped', error='retiré par l''administrateur (prospect non pertinent)' WHERE campaign_id=? AND status='ready'
     AND prospect_id IN (SELECT id FROM prospects WHERE name LIKE 'SARL CONDAMINE%' OR name='MAHETHO' OR name='GARAGE CHAUVET' OR name LIKE '%(MAISON K.A.)%' OR name LIKE 'PATLOC%')`, c.id).changes;
   if (n2) log(`Campagne n° 3 : ${n2} prospect(s) non pertinent(s) retiré(s)`);
+  // Vérification publique du 29/11 : Dours (groupe concessionnaire Renault Trucks), Chrysalide Rodez (réservation déjà sur Planity)
+  const n3 = db.run(`UPDATE campaign_items SET status='skipped', error='retiré après vérification (groupe ou réservation déjà en ligne)' WHERE campaign_id=? AND status='ready'
+    AND prospect_id IN (SELECT id FROM prospects WHERE name LIKE 'DOURS LOCATION VEHICULE%' OR (name='ELISA FALGUIER' AND email='contact@chrysalide-beaute-bien-etre.com'))`, c.id).changes;
+  if (n3) log(`Campagne n° 3 : ${n3} prospect(s) retiré(s) après vérification`);
+  const r = db.run("UPDATE prospects SET name='PONSARD-LENOBLE (UN AIR DE FAMILLE)' WHERE name='PONSARD-LENOBLE' AND email='unairdefamille.restaurant@gmail.com'").changes;
+  if (r) log('Campagne n° 3 : enseigne réelle utilisée (Un air de famille, Auxerre)');
   return c.id;
 }
 
@@ -426,7 +432,7 @@ export async function stripeSelfTest(db, env = process.env, { stripe, config, wa
   const tok = String(env.STRIPE_SELFTEST || '').trim(); if (!tok || !config.stripeKey) return null;
   if (db.one("SELECT v FROM meta WHERE k='stripe_selftest'")?.v === tok) return { deja: tok };
   db.run("INSERT INTO meta(k,v) VALUES('stripe_selftest',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", tok);
-  const url = `${config.baseUrl}/webhooks/stripe`; const out = { mode: config.stripeKey.startsWith('sk_live_') ? 'réel' : 'test' };
+  const url = `${config.baseUrl}/webhooks/stripe`; const out = { mode: /_live_/.test(config.stripeKey) ? 'réel' : 'test' };
   const we = ((await stripe('webhook_endpoints', { limit: 100 }, 'GET')).data || []).find((w) => w.url === url);
   if (!we) { log(`Test Stripe ${tok} : aucun point de réception pour ${url}`); return { erreur: 'point de réception absent' }; }
   out.pointDeReception = { id: we.id, statut: we.status, evenements: we.enabled_events.length };
@@ -448,5 +454,34 @@ export async function stripeSelfTest(db, env = process.env, { stripe, config, wa
   }
   out.incidentsSignatureDepuisTest = db.one("SELECT COUNT(*) n FROM incidents WHERE kind='webhook' AND resolved_at IS NULL AND last_at>=?", before).n;
   log(`Test Stripe de bout en bout ${tok} (sans paiement) : ${JSON.stringify(out)}`);
+  return out;
+}
+
+/**
+ * Sondage (lecture seule) d'une source ouverte non encore exploitée : la base nationale Acceslibre (data.gouv.fr, Licence
+ * Ouverte). Liste ses colonnes et compte, pour un échantillon de codes postaux d'Outre-mer, les établissements qui ont un
+ * téléphone, un site ou un e-mail. Rien n'est enregistré : sert à décider si la source vaut d'être branchée. Une fois par jour.
+ */
+export async function acceslibreProbe(db, { fetch }, log = console.log) {
+  const day = new Date().toISOString().slice(0, 10); if (db.one("SELECT v FROM meta WHERE k='acceslibre_probe'")?.v === day) return null;
+  db.run("INSERT INTO meta(k,v) VALUES('acceslibre_probe',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", day);
+  const out = {};
+  try {
+    const ds = await (await fetch('https://www.data.gouv.fr/api/1/datasets/acceslibre/', { signal: AbortSignal.timeout(20000) })).json();
+    const res = (ds.resources || []).filter((r) => /csv/i.test(r.format || '') ); out.ressources = res.map((r) => ({ id: r.id, titre: String(r.title).slice(0, 60), taille: r.filesize }));
+    const rid = res.sort((a, b) => (b.filesize || 0) - (a.filesize || 0))[0]?.id; if (!rid) { log('Acceslibre : aucune ressource CSV'); return out; }
+    const first = await (await fetch(`https://tabular-api.data.gouv.fr/api/resources/${rid}/data/?page_size=1`, { signal: AbortSignal.timeout(20000) })).json();
+    const cols = Object.keys(first.data?.[0] || {}); out.colonnes = cols;
+    const pc = cols.find((c) => /postal/i.test(c)); const contact = cols.filter((c) => /mail|t[eé]l[eé]phone|site|web|url|contact/i.test(c));
+    out.parCodePostal = {};
+    for (const cp of ['97300', '97310', '97351', '97139', '97122', '97200', '97232', '97400', '97410', '97600']) {
+      if (!pc) break;
+      const r = await (await fetch(`https://tabular-api.data.gouv.fr/api/resources/${rid}/data/?${encodeURIComponent(pc)}__exact=${cp}&page_size=200`, { signal: AbortSignal.timeout(20000) })).json();
+      const rows = r.data || []; const n = { total: r.meta?.total ?? rows.length };
+      for (const c of contact) n[c] = rows.filter((x) => String(x[c] ?? '').trim()).length;
+      out.parCodePostal[cp] = n;
+    }
+  } catch (e) { out.erreur = String(e.message).slice(0, 160); }
+  log(`Sondage source Acceslibre (lecture seule) : ${JSON.stringify(out).slice(0, 3500)}`);
   return out;
 }

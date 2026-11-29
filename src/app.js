@@ -178,6 +178,7 @@ export function createApp(db) {
   });
   on('GET', '/guides', (c) => { setLang('fr'); c.lang = 'fr'; html(c.res, V.guidesIndex(GUIDES)); });
   on('GET', '/guides/:g', (c) => { const G = GUIDES[c.params.g]; if (!G) throw HttpError(404, 'Page introuvable'); setLang('fr'); c.lang = 'fr'; html(c.res, V.guidePage(c.params.g, G, GUIDES)); });
+  on('GET', '/territoires/:t/:v', (c) => { const T = TERRITOIRES[c.params.t]; const v = T && T.code !== 'FR' && T.villes.find((x) => V.villeSlug(x) === c.params.v); if (!v) throw HttpError(404, 'Page introuvable'); setLang('fr'); c.lang = 'fr'; html(c.res, V.villePage(c.params.t, T, v, { cur: 'EUR' })); });
   on('GET', '/territoires/:t', (c) => { const T = TERRITOIRES[c.params.t]; if (!T) throw HttpError(404, 'Page introuvable'); setLang('fr'); c.lang = 'fr'; html(c.res, V.territoirePage(c.params.t, T, { cur: 'EUR' })); });
   on('GET', '/indexnow-:k', (c) => { const k = indexNowKey(db); if (c.params.k !== `${k}.txt`) throw HttpError(404, 'Page introuvable'); send(c.res, 200, k, { 'Content-Type': 'text/plain; charset=utf-8' }); });
   on('GET', '/favicon.svg', (c) => { if (!serveStatic(c.res, 'favicon.svg', c.req)) throw HttpError(404, 'Page introuvable'); });
@@ -188,7 +189,7 @@ export function createApp(db) {
     const own = publicTenants(db).filter((t) => !(t.custom_domain && t.domain_status === 'verified'));
     // lastmod = date de dernière mise en production (pas « aujourd'hui » à chaque passage du robot). Annuaire seulement s'il contient des sites.
     const B = config.baseUrl, R = BOOT_AT;
-    const entries = [{ loc: `${B}/`, lastmod: R }, { loc: `${B}/metiers`, lastmod: R }, { loc: `${B}/partenaires`, lastmod: R }, ...Object.keys(TERRITOIRES).map((k) => ({ loc: `${B}/territoires/${k}`, lastmod: R })), { loc: `${B}/guides`, lastmod: R }, ...Object.keys(GUIDES).map((k) => ({ loc: `${B}/guides/${k}`, lastmod: R })), ...[...new Set([...Object.keys(TEMPLATES), ...Object.keys(ACTIVITIES)])].map((k) => ({ loc: `${B}/metiers/${k}`, lastmod: R }))];
+    const entries = [{ loc: `${B}/`, lastmod: R }, { loc: `${B}/metiers`, lastmod: R }, { loc: `${B}/partenaires`, lastmod: R }, ...Object.keys(TERRITOIRES).map((k) => ({ loc: `${B}/territoires/${k}`, lastmod: R })), ...Object.entries(TERRITOIRES).filter(([, T]) => T.code !== 'FR').flatMap(([k, T]) => T.villes.map((v) => ({ loc: `${B}/territoires/${k}/${V.villeSlug(v)}`, lastmod: R }))), { loc: `${B}/guides`, lastmod: R }, ...Object.keys(GUIDES).map((k) => ({ loc: `${B}/guides/${k}`, lastmod: R })), ...[...new Set([...Object.keys(TEMPLATES), ...Object.keys(ACTIVITIES)])].map((k) => ({ loc: `${B}/metiers/${k}`, lastmod: R }))];
     if (own.length) entries.push({ loc: `${B}/annuaire`, lastmod: Math.max(...own.map((t) => t.updated_at || t.created_at || 0)) || R });
     if (!config.rootDomain) for (const t of own) entries.push({ loc: `${config.baseUrl}/s/${t.slug}`, lastmod: t.updated_at || t.created_at });
     send(c.res, 200, sitemap(entries), { 'Content-Type': 'application/xml; charset=utf-8' });

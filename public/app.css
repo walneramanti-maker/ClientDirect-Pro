@@ -561,3 +561,5 @@ em.soon{display:inline-block;font-style:normal;font-size:.72rem;font-weight:800;
   .home .compare em.soon{white-space:normal;display:inline-block}
   .home #formules .scroll{overflow:visible}
 }
+
+.opt-fields{margin:10px 0 4px;border:1px solid var(--line,#e3e6ea);border-radius:12px;padding:10px 14px}.opt-fields>summary{cursor:pointer;font-weight:600;min-height:28px;display:flex;align-items:center}.opt-fields[open]>summary{margin-bottom:8px}
