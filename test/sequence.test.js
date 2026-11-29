@@ -76,7 +76,9 @@ test('messages personnalisés : un objet et un besoin par métier, essai 14 jour
       const m = O.sequenceEmail(p, { name: 'Test', demoUrl: 'https://x/demo/t', token: 't', stopUrl: 'https://x/stop/s', step });
       assert.match(m.text, /14 jours, sans carte bancaire/, `${tpl} étape ${step}`);
       assert.match(m.text, /https:\/\/x\/stop\/s \(ou répondez STOP\)/); assert.match(m.text, /SIRET/); assert.match(m.text, /registre public des entreprises \(INSEE\)/);
-      assert.match(m.text, /\/inscription\?claim=t&formule=(essentiel|pro|premium)/);
+      // Premier e-mail allégé (délivrabilité) : l'essai s'active depuis la démonstration ; le lien direct reste dans les relances
+      if (step === 0) { assert.doesNotMatch(m.text, /\/inscription\?claim=/); assert.ok((m.text.match(/https?:\/\//g) || []).length <= 2, 'au plus deux liens'); }
+      else assert.match(m.text, /\/inscription\?claim=t&formule=(essentiel|pro|premium)/);
       if (step === 0) { subjects.add(m.subject); assert.match(m.text, new RegExp(O.TRADES[tpl].need.slice(0, 30).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); }
     }
     assert.match(O.sequenceEmail(p, { name: 'Test', demoUrl: 'd', token: 't', stopUrl: 's', step: 2 }).text, /je ne vous relancerai plus/);

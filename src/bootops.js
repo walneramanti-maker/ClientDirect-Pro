@@ -2,6 +2,7 @@
 // Chacune est idempotente et journalisée ; une opération risquée refuse d'agir au moindre doute.
 import { deleteTenant } from './privacy.js';
 import { itemMessage, duplicateAddresses, isFranchise } from './campaigns.js';
+import { displayName } from './prospect.js';
 
 const meta = (db, k) => db.one('SELECT v FROM meta WHERE k=?', k)?.v;
 const setMeta = (db, k, v) => db.run('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, v);
@@ -399,4 +400,19 @@ export async function deliverabilityProbe(db, env = process.env, { send, config,
   }
   log(`Test de délivrabilité ${tok} (à l’administrateur uniquement) : ${JSON.stringify(out)}`);
   return out;
+}
+
+/**
+ * Liste d'appels (lecture seule, journal) : entreprises joignables par téléphone professionnel public, qui ne sont ni en
+ * opposition, ni clientes, ni des réseaux. Outre-mer en entier d'abord, puis la métropole sans e-mail, par potentiel.
+ */
+export function callList(db, log = console.log) {
+  const base = `SELECT id, name, city, dept, postal, tpl, phone, website, potential, email FROM prospects p WHERE phone IS NOT NULL AND phone!='' AND status NOT IN ('optout')
+    AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.prospect_id=p.id AND t.status!='demo')`;
+  const rows = (sql) => db.all(sql).filter((p) => !isFranchise(p)).map((p) => ({ n: displayName(p.name), v: p.city, d: p.dept, m: p.tpl, t: p.phone, s: p.website || '', e: p.email ? 1 : 0, k: p.potential }));
+  const dom = rows(`${base} AND dept IN ('971','972','973','974','976') ORDER BY dept, potential DESC`);
+  const met = rows(`${base} AND dept NOT IN ('971','972','973','974','976') AND (email IS NULL OR email='') ORDER BY potential DESC LIMIT 60`);
+  for (let i = 0; i < dom.length; i += 25) log(`Liste d'appels Outre-mer ${i + 1}-${Math.min(i + 25, dom.length)}/${dom.length} : ${JSON.stringify(dom.slice(i, i + 25))}`);
+  for (let i = 0; i < met.length; i += 30) log(`Liste d'appels métropole ${i + 1}-${Math.min(i + 30, met.length)}/${met.length} : ${JSON.stringify(met.slice(i, i + 30))}`);
+  return { outremer: dom.length, metropole: met.length };
 }

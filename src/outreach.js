@@ -88,15 +88,21 @@ export function needLine(p) {
 }
 const planOf = (p) => { const t = tradeOf(p); const st = p.site_status; return (st === 'vieillissant' || st === 'récent') && !needLine(p).includes('pas encore') ? 'premium' : t.plan; };
 const eur = (v) => `${v} €`;
-export function planLine(p) {
+export function planLine(p, withLink = true) {
   const pl = PLANS[planOf(p)];
-  return `Ensuite, seulement si vous le décidez : formule ${pl.name}, ${eur(pl.monthly)} HT/mois + ${eur(pl.setup)} HT de mise en service, engagement de 12 mois. Formules dès ${eur(PLANS.essentiel.monthly)} HT/mois : ${config.baseUrl}/#formules`;
+  return `Ensuite, seulement si vous le décidez : formule ${pl.name}, ${eur(pl.monthly)} HT/mois + ${eur(pl.setup)} HT de mise en service, engagement de 12 mois. Formules dès ${eur(PLANS.essentiel.monthly)} HT/mois${withLink ? ` : ${config.baseUrl}/#formules` : '.'}`;
 }
 export const trialUrl = (p, token) => `${config.baseUrl}/inscription?claim=${token}&formule=${planOf(p)}`;
 
 function legalFooter(stopUrl) {
   const L = config.legal;
   return `${L.owner}\nFondateur de ClientDirect Pro${L.phone ? ` · ${L.phone}` : ''}\n\n—\n${L.name}, SIRET ${L.siret}. Vos coordonnées professionnelles proviennent du registre public des entreprises (INSEE) et de votre fiche publique ; elles servent uniquement à vous présenter ce service et sont conservées 36 mois au plus. Accès, rectification ou suppression : répondez à ce message. Pour ne plus recevoir aucun message et supprimer l'exemple : ${stopUrl} (ou répondez STOP).`;
+}
+
+/** Pied de message du premier e-mail, allégé (un seul lien, celui d'opposition) : mêmes mentions obligatoires. */
+function shortFooter(stopUrl) {
+  const L = config.legal;
+  return `${L.owner}\nFondateur de ClientDirect Pro${L.phone ? ` · ${L.phone}` : ''}\n\n—\n${L.name}, SIRET ${L.siret}. Coordonnées professionnelles issues du registre public des entreprises (INSEE) et de votre fiche publique, conservées 36 mois au plus. Pour ne plus recevoir aucun message et supprimer l'exemple : ${stopUrl} (ou répondez STOP).`;
 }
 
 /**
@@ -113,7 +119,7 @@ export function sequenceEmail(p, { name, demoUrl, token, stopUrl, step = 0 }) {
     const nl = needLine(p);
     return {
       subject: T.subject(name),
-      text: `Bonjour,\n\n${T.need}${nl ? ` ${nl}` : ''}\n\nJ'ai donc préparé gratuitement un exemple de site pour ${name} (démonstration non officielle, lien personnel, non référencée sur Google) :\n${demoUrl}\n\n${Cl} pourraient y :\n- ${T.does.join('\n- ')}\n\nChaque demande vous arrive par e-mail et dans votre espace, sur votre téléphone.\n\n${essai}\nActiver l'essai en 2 minutes :\n${trial}\n\n${planLine(p)}\n\nUne question, ou une présentation de 10 minutes par téléphone ou en visio ? Répondez simplement à ce message.\n\nBien cordialement,\n${legalFooter(stopUrl)}`
+      text: `Bonjour,\n\n${T.need}${nl ? ` ${nl}` : ''}\n\nJ'ai préparé gratuitement un exemple de site pour ${name} (démonstration non officielle, lien personnel, non référencée sur Google) :\n${demoUrl}\n\n${Cl} pourraient y ${T.does[0]} et ${T.does[1]}. Chaque demande vous arriverait directement sur votre téléphone.\n\n${essai} Vous pouvez l'activer depuis cette même page.\n${planLine(p, false)}\n\nUne question, ou une présentation de 10 minutes par téléphone ou en visio ? Répondez simplement à ce message.\n\nBien cordialement,\n${shortFooter(stopUrl)}`
     };
   }
   if (step === 1) {
