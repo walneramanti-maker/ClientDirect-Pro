@@ -7,7 +7,7 @@ import { emailOk } from './util.js';
 import { recordIncident } from './incidents.js';
 import { TEMPLATES } from './templates.js';
 import { ACTIVITIES } from './activities.js';
-import { displayName, fromSirene, importProspects, sireneBySiren } from './prospect.js';
+import { displayName, isPersonName, fromSirene, importProspects, sireneBySiren } from './prospect.js';
 import { tplFromNaf } from './templates.js';
 import { isSuppressed } from './suppression.js';
 // Types d'établissements OpenStreetMap correspondant aux métiers ciblés
@@ -269,7 +269,7 @@ async function fetchPublic(url) {
  * Lit la page d'accueil puis la page contact du site public de l'entreprise (2 pages au plus, lecture simple, gratuite)
  * et retient l'adresse e-mail professionnelle affichée. Ne touche qu'aux entreprises qui ont un site et pas encore d'e-mail.
  */
-export async function freeEmailPass(db, { max = 30, now = Date.now() } = {}) {
+export async function freeEmailPass(db, { max = 60, now = Date.now() } = {}) {
   const r = { checked: 0, found: 0, sansReponse: 0, erreurs: {} };
   // Version 2 : les visites qui avaient échoué faute de réseau sont oubliées une fois, pour être refaites
   if (!db.one("SELECT 1 FROM meta WHERE k='free_email_v2'")) { db.run("DELETE FROM meta WHERE k LIKE 'free_email_%'"); db.run("INSERT OR IGNORE INTO meta(k,v) VALUES('free_email_v2','1')"); }
@@ -295,6 +295,40 @@ export async function freeEmailPass(db, { max = 30, now = Date.now() } = {}) {
     db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `free_email_${p.id}`, String(now));
     const email = found.find((e) => e.endsWith('@' + host)) || found.find((e) => /^(contact|info|bonjour|hello|accueil|devis|rdv|reservation|commande|secretariat)@/.test(e)) || found[0];
     if (email && emailOk(email)) { db.run("UPDATE prospects SET email=?, contact_source=COALESCE(contact_source,'site_public'), enriched_at=? WHERE id=? AND (email IS NULL OR email='')", email, now, p.id); r.found++; }
+  }
+  return r;
+}
+
+/**
+ * Source gratuite supplémentaire : retrouver le site d'une entreprise qui n'en a pas de connu, en essayant les adresses les plus
+ * probables (nom de l'enseigne + .fr, .com ou l'extension du territoire). Un site n'est retenu que s'il mentionne la ville ou le
+ * code postal de l'entreprise (évite les homonymes). L'Outre-mer passe en premier. Les adresses e-mail sont ensuite lues
+ * gratuitement sur ces sites par freeEmailPass.
+ */
+const TLD_DOM = { '973': ['gf'], '971': ['gp'], '972': ['mq'], '974': ['re'], '976': ['yt'] };
+const plain = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function siteCandidates(p) {
+  const name = displayName(p.name); if (!name || isPersonName(name)) return [];
+  const words = plain(name).replace(/&/g, ' et ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !['sarl', 'sas', 'eurl', 'sasu', 'snc', 'ei', 'le', 'la', 'les', 'de', 'du', 'des', 'l', 'd'].includes(w));
+  if (!words.length || words.join('').length < 4) return [];
+  const slugs = [...new Set([words.join(''), words.join('-')])];
+  const tlds = [...(TLD_DOM[p.dept] || []), 'fr', 'com'];
+  return slugs.flatMap((sl) => tlds.map((t) => `https://www.${sl}.${t}/`)).slice(0, 6);
+}
+export function siteMatches(html, p) {
+  const h = plain(html); const city = plain(p.city).replace(/[^a-z0-9]+/g, ' ').trim();
+  return (!!p.postal && h.includes(p.postal)) || (city.length >= 4 && h.replace(/[^a-z0-9]+/g, ' ').includes(city));
+}
+export async function guessSitePass(db, { max = 25, now = Date.now(), fetchPage = fetchPublic } = {}) {
+  const r = { checked: 0, found: 0 };
+  const rows = db.all(`SELECT id, name, city, postal, dept FROM prospects WHERE (website IS NULL OR website='') AND (email IS NULL OR email='') AND status='new'
+    AND id NOT IN (SELECT CAST(substr(k, 12) AS INTEGER) FROM meta WHERE k LIKE 'guess_site_%') ORDER BY (dept IN ('971','972','973','974','976')) DESC, potential DESC LIMIT ?`, max);
+  for (const p of rows) {
+    r.checked++; db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `guess_site_${p.id}`, String(now));
+    for (const url of siteCandidates(p)) {
+      const html = await fetchPage(url).catch(() => ''); if (!html) continue;
+      if (siteMatches(html, p) && !isPlatform(url)) { db.run("UPDATE prospects SET website=?, contact_source=COALESCE(contact_source,'site_retrouve') WHERE id=? AND (website IS NULL OR website='')", url, p.id); r.found++; break; }
+    }
   }
   return r;
 }

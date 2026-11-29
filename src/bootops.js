@@ -197,7 +197,7 @@ export function campaignPreview(db, log = console.log) {
   const c = db.one("SELECT id, name, size, status FROM campaigns WHERE channel='email' AND status IN ('draft','approved') ORDER BY (status='draft') DESC, (name LIKE 'Préparée automatiquement%') ASC, id DESC LIMIT 1");
   if (!c) return log('Aperçu campagne : aucune campagne e-mail préparée');
   log(`Contrôle des doublons d'adresse entre campagnes : ${duplicateAddresses(db)}`);
-  const rows = db.all('SELECT p.name, p.city, p.dept, p.postal, p.tpl, p.activity, p.naf, p.site_status, p.site_flags, p.potential, p.email, i.subject FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? ORDER BY p.potential DESC, i.id', c.id);
+  const rows = db.all('SELECT p.name, p.city, p.dept, p.postal, p.tpl, p.activity, p.naf, p.site_status, p.site_flags, p.potential, p.email, i.subject FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status=\'ready\' ORDER BY p.potential DESC, i.id', c.id);
   log(`Aperçu campagne ${c.id} (${c.status}, ${rows.length} entreprises) : ${JSON.stringify(rows.map((r) => ({ ...r, email: c.status === 'draft' ? r.email : mask(r.email) })))}`);
   // Campagne complète à présenter avant validation : répartition, puis 3 messages intégraux (adresses masquées)
   const by = (col) => db.all(`SELECT p.${col} k, COUNT(*) n FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? GROUP BY p.${col} ORDER BY n DESC`, c.id).map((x) => `${x.k} : ${x.n}`).join(', ');
@@ -205,7 +205,7 @@ export function campaignPreview(db, log = console.log) {
   // Relances (J+4 et J+10) telles qu'elles partiront, pour la première entreprise de la liste
   { const p = db.one('SELECT p.* FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? ORDER BY p.potential DESC LIMIT 1', c.id);
     if (p) for (const step of [1, 2]) { const m = itemMessage(db, p, 'email', step); log(`Relance ${step === 1 ? '1 (J+4)' : '2 (J+10, dernière)'} (campagne ${c.id}, ${p.name}) — Objet : ${m.subject} ⏎ ${String(m.text).replace(/\r?\n/g, ' ⏎ ')}`); } }
-  if (c.status === 'draft') for (const m of db.all('SELECT p.name, p.city, i.to_addr, i.subject, i.message FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? ORDER BY p.potential DESC LIMIT 40', c.id)) log(`Message complet (campagne ${c.id}, ${m.name}, ${m.city}) — À : ${c.status === 'draft' ? m.to_addr : mask(m.to_addr)} — Objet : ${m.subject} ⏎ ${String(m.message).replace(/\r?\n/g, ' ⏎ ').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (e) => mask(e))}`);
+  if (c.status === 'draft') for (const m of db.all('SELECT p.name, p.city, i.to_addr, i.subject, i.message FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.status=\'ready\' AND i.campaign_id=? ORDER BY p.potential DESC LIMIT 40', c.id)) log(`Message complet (campagne ${c.id}, ${m.name}, ${m.city}) — À : ${c.status === 'draft' ? m.to_addr : mask(m.to_addr)} — Objet : ${m.subject} ⏎ ${String(m.message).replace(/\r?\n/g, ' ⏎ ').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (e) => mask(e))}`);
 }
 
 /** MARK_INTERNAL=<site>[,<site>] : classe en compte interne (exclu des statistiques clients). Réversible depuis la fiche. */
@@ -312,4 +312,23 @@ export async function approveCampaign2(db, log = console.log, now = Date.now()) 
   const n = db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n;
   log(`Campagne ${c.id} « Campagne n° 2 » validée : ${n} e-mail(s) prêts, envoi en semaine de 9 h à 18 h (heure locale), au plus tôt le lundi 30 novembre 2026`);
   return { validee: c.id, prets: n };
+}
+
+/**
+ * Campagne n° 3 (validation demandée par l'utilisateur le 29/11/2026) : brouillon figé sous ce nom, sans les 4 enseignes
+ * Ewigo, Avis, Franck Provost et Carrier Location. Rien n'est validé ni envoyé ici.
+ */
+export function freezeCampaign3(db, log = console.log) {
+  let c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 3' AND status!='canceled'");
+  if (!c) {
+    c = db.one(`SELECT c.id FROM campaigns c WHERE c.status='draft' AND c.channel='email' AND c.name LIKE 'Préparée automatiquement%'
+      AND EXISTS (SELECT 1 FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=c.id AND p.name='CE.JO')
+      AND EXISTS (SELECT 1 FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=c.id AND p.name LIKE 'PATLOC%') ORDER BY c.id DESC LIMIT 1`);
+    if (!c) return null;
+    db.run("UPDATE campaigns SET name='Campagne n° 3' WHERE id=?", c.id); log(`Campagne ${c.id} figée sous le nom « Campagne n° 3 »`);
+  }
+  const n = db.run(`UPDATE campaign_items SET status='skipped', error='grande enseigne (retirée par l''administrateur)' WHERE campaign_id=? AND status='ready'
+    AND prospect_id IN (SELECT id FROM prospects WHERE name LIKE '%EWIGO%' OR name LIKE '%(AVIS)%' OR name LIKE '%FRANCK PROVOST%' OR name LIKE '%CARRIER LOCATION%')`, c.id).changes;
+  if (n) log(`Campagne n° 3 : ${n} grande(s) enseigne(s) retirée(s)`);
+  return c.id;
 }

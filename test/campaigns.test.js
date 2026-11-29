@@ -124,3 +124,16 @@ test('campagnes : moitié Outre-mer, moitié métropole, métiers variés ; bila
   assert.equal(few.length, 10, 'la métropole complète quand l’Outre-mer manque de prospects');
   const t = territoryReport(db); assert.ok(t.guyane.prospects >= 10 && t.martinique.prospects >= 10 && t.metropole.prospects >= 40); assert.ok('beneficeNetMois' in t.mayotte);
 });
+
+test('prospection : grandes enseignes exclues ; sites retrouvés seulement s’ils citent la ville ou le code postal', async () => {
+  const E = await import('../src/enrich.js');
+  assert.ok(C.isFranchise({ name: 'AUTOCONFIANCE91 (EWIGO)' })); assert.ok(C.isFranchise({ name: 'EMELINE BESCOU (FRANCK PROVOST)' })); assert.ok(!C.isFranchise({ name: 'GARAGE CHAUVET' }));
+  const p = { id: 1, name: "TI' BATO BURGER (TI BATO BURGER SAS)", city: 'CAYENNE', postal: '97300', dept: '973' };
+  const c = E.siteCandidates(p); assert.ok(c[0].endsWith('.gf/'), 'extension du territoire d’abord'); assert.ok(c.some((u) => /tibatoburger/.test(u)));
+  assert.equal(E.siteCandidates({ name: 'REMI FRANCOIS', city: 'ROUEN' }).length, 0, 'pas de devinette pour un nom de personne');
+  assert.ok(E.siteMatches('<p>Contact : 12 rue X, 97300 Cayenne</p>', p)); assert.ok(!E.siteMatches('<p>Burger à Lyon</p>', p));
+  seed(1, { dept: '973', tpl: 'restaurant' }); const q = db.one("SELECT * FROM prospects WHERE dept='973' ORDER BY id DESC LIMIT 1");
+  db.run("UPDATE prospects SET name='TI BATO BURGER', city='CAYENNE', postal='97300', website=NULL, email=NULL WHERE id=?", q.id);
+  const r = await E.guessSitePass(db, { max: 50, fetchPage: async (u) => (u.includes('tibatoburger.gf') ? '<html>Cayenne 97300</html>' : '') });
+  assert.ok(r.found >= 1); assert.match(db.one('SELECT website FROM prospects WHERE id=?', q.id).website, /tibatoburger\.gf/);
+});

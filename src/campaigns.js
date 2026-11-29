@@ -55,6 +55,9 @@ function eligibleSql({ channel, depts = [], tpls = [], minScore = 0, minPotentia
 export function countEligible(db, f) { const q = eligibleSql(f); return db.one(`SELECT COUNT(*) n FROM prospects p WHERE ${q.where}`, ...q.args).n; }
 
 export const OUTREMER = ['971', '972', '973', '974', '976'];
+/** Grandes enseignes et réseaux (franchises) : ils ont déjà un site national ; on cible les indépendants. */
+export const FRANCHISE = /\b(EWIGO|AVIS|HERTZ|EUROPCAR|SIXT|ADA|RENT ?A ?CAR|CARRIER LOCATION|UCAR|SPEEDY|MIDAS|NORAUTO|FEU VERT|POINT S|EUROMASTER|VULCO|FIRST STOP|AD GARAGE|MOTRIO|EUROREPAR|FRANCK PROVOST|JEAN LOUIS DAVID|DESSANGE|SAINT ALGUE|TCHIP|CAMILLE ALBANE|COIFF ?& ?CO|SPORTIFF|MCDONALD|BURGER KING|KFC|QUICK|DOMINO|SUBWAY|O'?TACOS|BUFFALO GRILL|COURTEPAILLE|DEL ARTE|FLUNCH|LA MIE CALINE|BRIOCHE DOREE|PAUL|CARGLASS|FRANCE PARE-?BRISE|MONDIAL PARE-?BRISE|ORPI|CENTURY 21|LAFORET|GUY HOQUET|ERA IMMOBILIER|STEPHANE PLAZA|SECURITAS|CASINO|CARREFOUR|LECLERC|INTERMARCHE|SUPER U|LIDL|ALDI|FRANPRIX|SPAR)\b/i;
+export const isFranchise = (p) => FRANCHISE.test(String(p.name || '')) || /@(ewigo|avis|hertz|europcar|sixt|franckprovost|carrier)\./i.test(String(p.email || ''));
 /**
  * Sélection équilibrée : moitié Outre-mer, moitié métropole quand il y a assez de prospects qualifiés (sinon l'autre moitié
  * complète), et métiers alternés (restaurants, coiffeurs, garages, artisans, beauté, commerces…) pour ne pas viser un seul secteur.
@@ -73,6 +76,7 @@ export function createCampaign(db, { name, channel, depts = [], tpls = [], minSc
   // Jamais deux fois la même adresse : ni dans cette campagne, ni déjà présente dans une autre campagne en cours ou passée
   const used = new Set(db.all("SELECT LOWER(i.to_addr) a FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status!='canceled' AND c.channel='email' AND i.to_addr IS NOT NULL").map((r) => r.a));
   const rows0 = db.all(`SELECT p.* FROM prospects p WHERE ${q.where} ORDER BY p.potential DESC, p.score DESC, p.id LIMIT ?`, ...q.args, balance ? 5000 : size * 2).filter((p) => !isSuppressed(db, p))
+    .filter((p) => !isFranchise(p))
     .filter((p) => { if (channel !== 'email') return true; const k = String(p.email || '').toLowerCase(); if (!k || used.has(k)) return false; used.add(k); return true; });
   const rows = balance ? balanced(rows0, size) : rows0.slice(0, size);
   if (!rows.length) throw new Error('Aucune entreprise ne correspond à ces critères (coordonnées requises pour ce canal).');
