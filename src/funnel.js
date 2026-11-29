@@ -36,15 +36,16 @@ export function errorField(msg) {
 
 export function funnelReport(db, fromIso, toIso) {
   const rows = db.all('SELECT step, channel, SUM(n) n FROM funnel WHERE day BETWEEN ? AND ? GROUP BY step, channel', fromIso, toIso);
-  const etapes = Object.fromEntries(STEPS.map((s) => [s, 0])); const canaux = {}; const erreurs = {}; const pages = {};
+  const etapes = Object.fromEntries(STEPS.map((s) => [s, 0])); const canaux = {}; const erreurs = {}; const pages = {}; const trafic = { humain: 0, robot: 0, automatise: 0, interne: 0 };
   for (const r of rows) {
     if (r.step in etapes) etapes[r.step] += r.n;
     if (r.step === 'visite') canaux[r.channel || 'direct'] = (canaux[r.channel || 'direct'] || 0) + r.n;
     if (r.step.startsWith('erreur:')) erreurs[r.step.slice(7)] = (erreurs[r.step.slice(7)] || 0) + r.n;
+    if (r.step.startsWith('trafic:')) trafic[r.step.slice(7)] = (trafic[r.step.slice(7)] || 0) + r.n;
     if (r.step.startsWith('page:')) pages[r.step.slice(5)] = (pages[r.step.slice(5)] || 0) + r.n;
   }
   const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
-  return { etapes, canaux, pagesVues: pages, erreursParChamp: erreurs,
+  return { etapes, canaux, trafic, pagesVues: pages, erreursParChamp: erreurs,
     taux: { visiteVersPageInscription: pct(etapes.page_inscription, etapes.visite), pageVersFormulaire: pct(etapes.formulaire_commence, etapes.page_inscription), formulaireVersEnvoi: pct(etapes.envoi, etapes.formulaire_commence), envoiVersInscrit: pct(etapes.inscrit, etapes.envoi) },
     abandonsFormulaire: Math.max(0, etapes.formulaire_commence - etapes.inscrit) };
 }

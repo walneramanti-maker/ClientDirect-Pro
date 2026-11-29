@@ -60,6 +60,9 @@ test('parcours réel mesuré de bout en bout (visite → inscription), robots ig
     const day = new Date().toISOString().slice(0, 10);
     const r = funnelReport(app.db, day, day);
     assert.equal(r.etapes.visite, 1); assert.equal(r.canaux.google, 1); assert.equal(r.etapes.page_inscription, 1); assert.equal(r.pagesVues.metiers, 1);
+    await app.client().post('/f/vu', { p: '/', s: '', r: '', w: '1' }, UA); // navigateur automatisé
+    await app.client().get('/', { 'user-agent': 'Googlebot/2.1' }); // robot déclaré
+    const r2 = funnelReport(app.db, day, day); assert.equal(r2.etapes.visite, 1); assert.equal(r2.trafic.automatise, 1); assert.ok(r2.trafic.robot >= 1); assert.ok(r2.trafic.humain >= 3);
     assert.equal(r.etapes.formulaire_commence, 1); assert.ok(r.etapes.envoi >= 1);
     assert.ok(r.erreursParChamp.email >= 1 && r.erreursParChamp.entreprise >= 1);
     await signup(app, { email: 'funnel@test.fr' });

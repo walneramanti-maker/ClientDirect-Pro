@@ -258,7 +258,7 @@ export async function campaignControlCopy(db, env = process.env, { send, config,
   if (!it) { log('Copie de contrôle : aucun e-mail de campagne encore envoyé'); return { aucun: true }; }
   db.run("INSERT INTO meta(k,v) VALUES('campaign_control_copy',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", tok);
   const S = config.smtp;
-  const data = buildMessage({ from: S.from, fromName: S.fromName, to: config.adminEmail, subject: `[Copie de contrôle] ${it.subject || 'campagne'}`, text: `Copie de contrôle du message envoyé le ${new Date(it.sent_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris) à ${mask(it.to_addr)}. Les liens personnels de ce prospect ont été neutralisés.\n\n----------\n\n${it.message.replace(/https?:\/\/\S+\/(demo|stop)\/[\w-]+/g, '[lien personnel]').replace(/claim=[\w-]+/g, 'claim=[lien personnel]')}` });
+  const data = buildMessage({ from: S.from, fromName: S.fromName, to: config.adminEmail, subject: it.subject || 'campagne', text: `${it.message.replace(/https?:\/\/\S+\/(demo|stop)\/[\w-]+/g, 'https://clientdirectpro.fr/').replace(/claim=[\w-]+/g, 'claim=0')}` });
   const r = await send({ ...S, to: config.adminEmail, data });
   log(`Copie de contrôle envoyée à l’administrateur (${mask(config.adminEmail)}) : ${String(r).slice(0, 80)}`);
   return { envoyee: true };
@@ -415,4 +415,38 @@ export function callList(db, log = console.log) {
   for (let i = 0; i < dom.length; i += 25) log(`Liste d'appels Outre-mer ${i + 1}-${Math.min(i + 25, dom.length)}/${dom.length} : ${JSON.stringify(dom.slice(i, i + 25))}`);
   for (let i = 0; i < met.length; i += 30) log(`Liste d'appels métropole ${i + 1}-${Math.min(i + 30, met.length)}/${met.length} : ${JSON.stringify(met.slice(i, i + 30))}`);
   return { outremer: dom.length, metropole: met.length };
+}
+
+/**
+ * STRIPE_SELFTEST=<jeton> : vérification de bout en bout des notifications Stripe en production, SANS paiement. Une fois par
+ * jeton. Le serveur ajoute temporairement « product.updated » à SON point de réception, modifie une étiquette interne d'un
+ * produit ClientDirect Pro (Stripe envoie alors une notification signée), attend sa réception validée, puis remet tout en état.
+ */
+export async function stripeSelfTest(db, env = process.env, { stripe, config, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }, log = console.log) {
+  const tok = String(env.STRIPE_SELFTEST || '').trim(); if (!tok || !config.stripeKey) return null;
+  if (db.one("SELECT v FROM meta WHERE k='stripe_selftest'")?.v === tok) return { deja: tok };
+  db.run("INSERT INTO meta(k,v) VALUES('stripe_selftest',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", tok);
+  const url = `${config.baseUrl}/webhooks/stripe`; const out = { mode: config.stripeKey.startsWith('sk_live_') ? 'réel' : 'test' };
+  const we = ((await stripe('webhook_endpoints', { limit: 100 }, 'GET')).data || []).find((w) => w.url === url);
+  if (!we) { log(`Test Stripe ${tok} : aucun point de réception pour ${url}`); return { erreur: 'point de réception absent' }; }
+  out.pointDeReception = { id: we.id, statut: we.status, evenements: we.enabled_events.length };
+  const orig = we.enabled_events.slice(); const prod = (await stripe('products/search', { query: "metadata['cdp_plan']:'essentiel'" }, 'GET')).data?.[0];
+  if (!prod) { log(`Test Stripe ${tok} : produit Essentiel introuvable`); return { erreur: 'produit absent' }; }
+  const before = Date.now();
+  try {
+    if (!orig.includes('product.updated')) await stripe(`webhook_endpoints/${we.id}`, { enabled_events: Object.fromEntries([...orig, 'product.updated'].map((e, i) => [i, e])) });
+    await stripe(`products/${prod.id}`, { metadata: { cdp_verif_webhook: tok } });
+    let got = null;
+    for (let i = 0; i < 24 && !got; i++) { await wait(5000); got = db.one("SELECT id, received_at FROM webhook_events WHERE type='product.updated' AND received_at>=? ORDER BY received_at DESC LIMIT 1", before); }
+    out.notificationRecue = !!got; if (got) { out.evenement = got.id; out.delaiSecondes = Math.round((got.received_at - before) / 1000); }
+    const ev = (await stripe('events', { type: 'product.updated', limit: 1 }, 'GET')).data?.[0];
+    if (ev) { out.evenementStripe = ev.id; out.envoisEnAttente = ev.pending_webhooks; }
+  } catch (e) { out.erreur = String(e.message).slice(0, 160); }
+  finally {
+    try { if (!orig.includes('product.updated')) await stripe(`webhook_endpoints/${we.id}`, { enabled_events: Object.fromEntries(orig.map((e, i) => [i, e])) }); out.configurationRestauree = true; } catch (e) { out.configurationRestauree = 'échec : ' + e.message; }
+    try { await stripe(`products/${prod.id}`, { metadata: { cdp_verif_webhook: '' } }); } catch { /* étiquette sans effet */ }
+  }
+  out.incidentsSignatureDepuisTest = db.one("SELECT COUNT(*) n FROM incidents WHERE kind='webhook' AND resolved_at IS NULL AND last_at>=?", before).n;
+  log(`Test Stripe de bout en bout ${tok} (sans paiement) : ${JSON.stringify(out)}`);
+  return out;
 }

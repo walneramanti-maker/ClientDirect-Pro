@@ -101,7 +101,7 @@ test('renommage de campagne et copie de contrôle (administrateur seul, liens pe
   const sent = []; const deps = { send: async (o) => { sent.push(o); return '250 OK'; }, buildMessage: (m) => JSON.stringify(m), config: { adminEmail: 'boss@cdp.fr', smtp: { from: 'contact@clientdirectpro.fr' } } };
   await B.campaignControlCopy(db, { CAMPAIGN_CONTROL_COPY: 't1' }, deps, () => {}); await B.campaignControlCopy(db, { CAMPAIGN_CONTROL_COPY: 't1' }, deps, () => {});
   assert.equal(sent.length, 1, 'une seule copie'); assert.equal(sent[0].to, 'boss@cdp.fr', 'uniquement à l’administrateur');
-  const m = JSON.parse(sent[0].data); assert.match(m.subject, /^\[Copie de contrôle\] Objet/); assert.doesNotMatch(m.text, /abc123|zz9/, 'liens personnels neutralisés');
+  const m = JSON.parse(sent[0].data); assert.match(m.subject, /^Objet/, 'objet identique à celui du prospect (sans préfixe qui fait classer en indésirables)'); assert.doesNotMatch(m.text, /\*\*\*|\[lien personnel\]/, 'ni adresse masquée ni lien tronqué'); assert.doesNotMatch(m.text, /abc123|zz9/, 'liens personnels neutralisés');
 });
 
 test('ADMIN_DISPLAY_NAME : seul le nom affiché change', async () => {

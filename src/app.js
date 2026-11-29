@@ -914,9 +914,16 @@ export function createApp(db) {
     // Les contrôles automatiques (marqueur cdp_audit) ne sont jamais comptés comme visiteurs réels
     c.funnel = !siteSlug && !session && !F.isBot(req) && cookies.cdp_audit !== '1';
     // Visites et pages vues : comptées par la balise /f/vu (navigateur réel), plus à la requête (robots sans cookie)
+    // Répartition du trafic des pages publiques : robots déclarés, contrôles internes / comptes connectés (comptés à la requête)
+    if (!siteSlug && method0(req) === 'GET' && (path === '/' || /^\/(metiers|territoires|exemple|tarifs|demo|guides|inscription)(\/|$)/.test(path) || path === '/exemples'))
+      { if (F.isBot(req)) F.count(db, 'trafic:robot', ''); else if (session || cookies.cdp_audit === '1') F.count(db, 'trafic:interne', ''); }
+    if (!siteSlug && method0(req) === 'POST' && path === '/f/vu' && !c.funnel && !F.isBot(req)) c.vu = () => {};
     if (c.funnel && method0(req) === 'POST' && path === '/f/vu') {
       c.vu = () => {
-        const f = c.form || {}; const p = String(f.p || '').slice(0, 200); let u; try { u = new URL(p + String(f.s || '').slice(0, 300), config.baseUrl); } catch { return; }
+        const f = c.form || {}; const p = String(f.p || '').slice(0, 200);
+        // Navigateur piloté par un programme (navigator.webdriver) : jamais compté comme visiteur humain
+        if (f.w === '1') { F.count(db, 'trafic:automatise', ''); return; }
+        F.count(db, 'trafic:humain', ''); let u; try { u = new URL(p + String(f.s || '').slice(0, 300), config.baseUrl); } catch { return; }
         const today = new Date().toISOString().slice(0, 10); const own = [mainHost, config.rootDomain].filter(Boolean);
         const r = { headers: { ...req.headers, referer: String(f.r || '').slice(0, 300) } };
         if (p === '/inscription') F.count(db, 'page_inscription', F.channelOf(r, u, own));
