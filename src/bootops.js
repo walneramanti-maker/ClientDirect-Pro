@@ -1,7 +1,7 @@
 // Opérations ponctuelles d'administration au démarrage, pilotées par des variables d'environnement (hébergement sans console).
 // Chacune est idempotente et journalisée ; une opération risquée refuse d'agir au moindre doute.
 import { deleteTenant } from './privacy.js';
-import { itemMessage, duplicateAddresses } from './campaigns.js';
+import { itemMessage, duplicateAddresses, isFranchise } from './campaigns.js';
 
 const meta = (db, k) => db.one('SELECT v FROM meta WHERE k=?', k)?.v;
 const setMeta = (db, k, v) => db.run('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, v);
@@ -339,7 +339,18 @@ export function freezeCampaign3(db, log = console.log) {
 
 /** Campagne n° 4 : le brouillon automatique préparé le 29/11 après la n° 3, figé pour être présenté à l'utilisateur (rien n'est validé). */
 export function freezeCampaign4(db, log = console.log) {
-  if (db.one("SELECT 1 FROM campaigns WHERE name='Campagne n° 4' AND status!='canceled'")) return null;
-  const c = db.one("SELECT id FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Préparée automatiquement%' AND id>33 ORDER BY id DESC LIMIT 1");
-  if (!c) return null; db.run("UPDATE campaigns SET name='Campagne n° 4' WHERE id=?", c.id); log(`Campagne ${c.id} figée sous le nom « Campagne n° 4 »`); return c.id;
+  let c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 4' AND status!='canceled'");
+  if (!c) {
+    c = db.one("SELECT id FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Préparée automatiquement%' AND id>33 ORDER BY id DESC LIMIT 1");
+    if (!c) return null; db.run("UPDATE campaigns SET name='Campagne n° 4' WHERE id=?", c.id); log(`Campagne ${c.id} figée sous le nom « Campagne n° 4 »`);
+  }
+  // Tri avant présentation : adresse d'un réseau, d'un groupe ou d'une plateforme (pas celle de l'entreprise), ou réservation déjà en ligne
+  let n = 0;
+  for (const it of db.all(`SELECT i.id, p.name, p.email, p.site_flags FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='ready'`, c.id)) {
+    let booking = false; try { booking = !!JSON.parse(it.site_flags || '{}').booking; } catch {}
+    const why = isFranchise(it) ? "adresse d''un réseau, d''un groupe ou d''une plateforme" : booking ? 'réservation déjà proposée sur son site' : null;
+    if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why} (retiré avant validation)' WHERE id=?`, it.id); n++; }
+  }
+  if (n) log(`Campagne n° 4 : ${n} prospect(s) non pertinent(s) retiré(s)`);
+  return c.id;
 }

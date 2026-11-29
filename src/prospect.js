@@ -111,10 +111,14 @@ export function displayName(raw) {
   const m = /\(([^()]+)\)\s*$/.exec(raw || '');
   // « NOM (ENSEIGNE) » : l'enseigne est le nom connu des clients ; mais « NOM (SIGLE) » garde le nom complet, plus parlant
   const sigle = m && /^[A-Z0-9&.]{2,5}$/.test(m[1].trim());
-  let s = (m && !sigle ? m[1] : m ? raw.slice(0, m.index) : raw || '').trim().replace(LEGAL_FORMS, '').trim();
+  // Enseigne tronquée par le registre (« LE RELAIS DE LA HAGUE (LE RELAIS DE LA HAGU) ») : le nom complet est préférable
+  const head = m ? raw.slice(0, m.index).trim() : '';
+  const cut = m && !sigle && head.length > m[1].trim().length && head.toUpperCase().startsWith(m[1].trim().toUpperCase());
+  let s = (m && !sigle && !cut ? m[1] : m ? head : raw || '').trim().replace(LEGAL_FORMS, '').trim();
   if (s === s.toUpperCase()) {
     s = s.toLowerCase().replace(/(^|[\s'’\-&.(])([a-zà-ÿ])/g, (x, a, b) => a + b.toUpperCase()).replace(/(?<=\s)(De|Du|Des|La|Le|Les|Et|Aux?|En|Sur|Sous)(?=\s)/g, (x) => x.toLowerCase()).replace(/(?<=\s)([LD])['’]/g, (x) => x.toLowerCase());
     // Sigles : mots courts avec chiffre ou sans voyelle (« S2R », « PW », « IYB ») restent en capitales
+    s = s.replace(/(['’])([A-Z])(?=\s|$)/g, (x, a, b) => a + b.toLowerCase()); // « Max's », pas « Max'S »
     s = s.replace(/(^|\s)([A-Za-z0-9]{1,4})(?=\s|$)/g, (x, a, w) => (/\d/.test(w) && /[a-z]/i.test(w)) || (!/[aeiouyàâéèêëîïôûù]/i.test(w) && w.length >= 2) || /^(Iyb|Cb|Bnb)$/i.test(w) ? a + w.toUpperCase() : x);
   }
   return s;

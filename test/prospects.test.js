@@ -38,3 +38,10 @@ test('prospects : l’opposition supprime la démo, alerte l’administrateur et
   const r = await P.seedProspects(app.db, ['911879419'], { pause: 0 }); assert.equal(r.skipped, 1);
   assert.equal((await app.client().get(`/demo/${P.demoTokenFor('911879419')}`)).status, 404);
 });
+
+test('noms : apostrophe possessive et enseigne tronquée par le registre', async () => {
+  const P = await import('../src/prospect.js');
+  assert.equal(P.displayName("MAX'S EXTERIEUR"), "Max's Exterieur");
+  assert.equal(P.displayName("ORIENTALYS (ORIENTALY'S)"), "Orientaly's");
+  assert.equal(P.displayName('LE RELAIS DE LA HAGUE (LE RELAIS DE LA HAGU)'), 'Le Relais de la Hague');
+});

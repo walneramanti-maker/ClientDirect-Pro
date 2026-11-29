@@ -57,7 +57,9 @@ export function countEligible(db, f) { const q = eligibleSql(f); return db.one(`
 export const OUTREMER = ['971', '972', '973', '974', '976'];
 /** Grandes enseignes et réseaux (franchises) : ils ont déjà un site national ; on cible les indépendants. */
 export const FRANCHISE = /\b(EWIGO|AVIS|HERTZ|EUROPCAR|SIXT|ADA|RENT ?A ?CAR|CARRIER LOCATION|UCAR|SPEEDY|MIDAS|NORAUTO|FEU VERT|POINT S|EUROMASTER|VULCO|FIRST STOP|AD GARAGE|MOTRIO|EUROREPAR|FRANCK PROVOST|JEAN LOUIS DAVID|DESSANGE|SAINT ALGUE|TCHIP|CAMILLE ALBANE|COIFF ?& ?CO|SPORTIFF|MCDONALD|BURGER KING|KFC|QUICK|DOMINO|SUBWAY|O'?TACOS|BUFFALO GRILL|COURTEPAILLE|DEL ARTE|FLUNCH|LA MIE CALINE|BRIOCHE DOREE|PAUL|CARGLASS|FRANCE PARE-?BRISE|MONDIAL PARE-?BRISE|ORPI|CENTURY 21|LAFORET|GUY HOQUET|ERA IMMOBILIER|STEPHANE PLAZA|SECURITAS|CASINO|CARREFOUR|LECLERC|INTERMARCHE|SUPER U|LIDL|ALDI|FRANPRIX|SPAR)\b/i;
-export const isFranchise = (p) => FRANCHISE.test(String(p.name || '')) || /@(ewigo|avis|hertz|europcar|sixt|franckprovost|carrier|aplusglass|mousquetaires|delko|carglass|speedy|norauto|midas|feuvert|euromaster|vulco|pointsfrance)\./i.test(String(p.email || ''));
+// Adresse qui n'est pas celle de l'entreprise : réseau ou groupe (domaine ou préfixe), plateforme de réservation, service RH
+export const NOT_OWN_EMAIL = /(@(ewigo|avis|hertz|europcar|sixt|franckprovost|carrier|aplusglass|mousquetaires|delko|carglass|speedy|norauto|midas|feuvert|euromaster|vulco|pointsfrance|depiltech|saint-algue|saintalgue|tchip|groupe[a-z-]*|booksy|planity|treatwell|kiute|zenchef|thefork|lafourchette|doctolib|resalib)\.)|^(vulco|speedy|midas|norauto)[._-]|^(rh|recrutement|jobs?|candidature)@|^help\./i;
+export const isFranchise = (p) => FRANCHISE.test(String(p.name || '')) || NOT_OWN_EMAIL.test(String(p.email || ''));
 /**
  * Sélection équilibrée : moitié Outre-mer, moitié métropole quand il y a assez de prospects qualifiés (sinon l'autre moitié
  * complète), et métiers alternés (restaurants, coiffeurs, garages, artisans, beauté, commerces…) pour ne pas viser un seul secteur.

@@ -137,3 +137,9 @@ test('prospection : grandes enseignes exclues ; sites retrouvés seulement s’i
   const r = await E.guessSitePass(db, { max: 50, fetchPage: async (u) => (u.includes('tibatoburger.gf') ? '<html>Cayenne 97300</html>' : '') });
   assert.ok(r.found >= 1); assert.match(db.one('SELECT website FROM prospects WHERE id=?', q.id).website, /tibatoburger\.gf/);
 });
+
+test('adresses qui ne sont pas celles de l’entreprise : réseau, groupe, plateforme, service RH', async () => {
+  const C = await import('../src/campaigns.js');
+  for (const e of ['help.fr@booksy.com', 'rh@groupeandreanne.fr', 'vulco.hbm@orange.fr', 'belfort@depiltech.com', 'x@saint-algue.com']) assert.equal(C.isFranchise({ name: 'Salon', email: e }), true, e);
+  for (const e of ['contact@g-15.fr', 'loic-coiffure@orange.fr', 'elise@elisebeaute.fr']) assert.equal(C.isFranchise({ name: 'Salon', email: e }), false, e);
+});
