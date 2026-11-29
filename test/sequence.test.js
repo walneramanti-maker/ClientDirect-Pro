@@ -181,3 +181,9 @@ test('noms : formes juridiques retirées, sigles en capitales, nom de personne r
   assert.equal(m.subject, 'Votre salon de coiffure à Rouen : des réservations en ligne, même pendant vos coupes');
   assert.match(m.text, /exemple de site pour votre salon de coiffure à Rouen \(/); assert.doesNotMatch(m.text, /Remi|\u0000/);
 });
+
+test('constat prudent : une adresse sur un domaine propre ne déclenche jamais « pas de site trouvé »', async () => {
+  const O = await import('../src/outreach.js');
+  assert.match(O.needLine({ email: 'contact@cl-coiffure.fr' }), /Si votre site ne permet pas encore/);
+  assert.match(O.needLine({ email: 'salon@gmail.com' }), /Mes recherches ne m’ont pas permis/);
+});

@@ -110,7 +110,7 @@ test('campagne n° 2 : validée une seule fois, L’Antre Ducale écartée, text
   assert.equal(r.validee, c2); assert.equal(db.one('SELECT status FROM campaigns WHERE id=?', c2).status, 'approved');
   assert.equal(db.one('SELECT status FROM campaign_items WHERE campaign_id=? AND prospect_id=?', c2, x.id).status, 'skipped');
   assert.equal(await approveCampaign2(db, () => {}), null, 'une seule fois');
-  assert.match(db.one("SELECT message FROM campaign_items WHERE campaign_id=? AND status='ready' LIMIT 1", c2).message, /Mes recherches ne m’ont pas permis d’identifier un site Internet/);
+  assert.match(db.one("SELECT message FROM campaign_items WHERE campaign_id=? AND status='ready' LIMIT 1", c2).message, /Mes recherches ne m’ont pas permis d’identifier un site Internet|Si votre site ne permet pas encore/);
 });
 
 test('campagnes : moitié Outre-mer, moitié métropole, métiers variés ; bilan par territoire', async () => {

@@ -74,6 +74,9 @@ const tradeOf = (p) => {
 /** Constat sur la présence en ligne : formulé prudemment, jamais affirmé sans vérification. */
 export function needLine(p) {
   let f = {}; try { f = JSON.parse(p.site_flags || '{}'); } catch { f = {}; }
+  // Adresse e-mail sur un nom de domaine propre : l'entreprise a probablement un site, même s'il n'est pas encore analysé
+  const ownDomain = !p.website && !p.site_status && /@/.test(p.email || '') && !/@(gmail|hotmail|outlook|live|yahoo|orange|wanadoo|free|sfr|neuf|laposte|icloud|me|aol|gmx|bbox|numericable|msn)\./i.test(p.email);
+  if (ownDomain) return 'Si votre site ne permet pas encore à vos clients de réserver ou de demander un devis en ligne, voici une solution simple.';
   const st = p.site_status || (p.website ? null : 'aucun_probable');
   if (st === 'aucun' || st === 'aucun_probable') return 'Mes recherches ne m’ont pas permis d’identifier un site Internet à votre nom.';
   if (st === 'plateforme') return 'Je vous ai trouvé sur une plateforme ou un réseau social, mais mes recherches ne m’ont pas permis d’identifier un site Internet à votre nom.';
