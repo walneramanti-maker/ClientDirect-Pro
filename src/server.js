@@ -121,3 +121,13 @@ try {
   const last = db.one("SELECT last_error error FROM outbox WHERE channel='email' AND last_error IS NOT NULL AND created_at > ? ORDER BY id DESC LIMIT 1", Date.now() - 864e5);
   console.log(`E-mails transactionnels : ${o.envoyes24h || 0} envoyé(s) en 24 h, ${o.attente || 0} en attente, ${o.echecs || 0} en échec${last ? ` (dernière erreur : ${String(last.error).slice(0, 120)})` : ''}`);
 } catch (e) { console.error('E-mails :', e.message); }
+// Stock de prospects par territoire : ce qui limite la taille des prochaines campagnes
+try {
+  const DOM = { '973': 'Guyane', '971': 'Guadeloupe', '972': 'Martinique', '974': 'La Réunion', '976': 'Mayotte' };
+  const rows = db.all(`SELECT CASE WHEN dept IN ('971','972','973','974','976') THEN dept ELSE 'FR' END t, COUNT(*) total,
+    SUM(status='new') nouveaux, SUM(email IS NOT NULL AND email!='') emails, SUM(email_ok=1 AND bounced_at IS NULL) fiables,
+    SUM(email_ok=1 AND bounced_at IS NULL AND status='new' AND NOT EXISTS (SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE i.prospect_id=prospects.id AND c.status!='canceled')) disponibles,
+    SUM(email_ok=1 AND bounced_at IS NULL AND status='new' AND potential>=50 AND NOT EXISTS (SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE i.prospect_id=prospects.id AND c.status!='canceled')) disponibles_ab,
+    SUM(phone IS NOT NULL AND phone!='') telephones, SUM(website IS NOT NULL AND website!='') sites FROM prospects WHERE status!='optout' GROUP BY t`);
+  console.log('Stock de prospects :', rows.map((r) => `${DOM[r.t] || 'Métropole'} : ${r.total} (nouveaux ${r.nouveaux}, e-mails ${r.emails}, fiables ${r.fiables}, à contacter ${r.disponibles} dont potentiel A/B ${r.disponibles_ab}, téléphones ${r.telephones}, sites ${r.sites})`).join(' · '));
+} catch (e) { console.error('Stock :', e.message); }
