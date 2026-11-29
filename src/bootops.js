@@ -330,5 +330,9 @@ export function freezeCampaign3(db, log = console.log) {
   const n = db.run(`UPDATE campaign_items SET status='skipped', error='grande enseigne (retirée par l''administrateur)' WHERE campaign_id=? AND status='ready'
     AND prospect_id IN (SELECT id FROM prospects WHERE name LIKE '%EWIGO%' OR name LIKE '%(AVIS)%' OR name LIKE '%FRANCK PROVOST%' OR name LIKE '%CARRIER LOCATION%')`, c.id).changes;
   if (n) log(`Campagne n° 3 : ${n} grande(s) enseigne(s) retirée(s)`);
+  // Deuxième tri demandé par l'utilisateur le 29/11 : réseaux A+ Glass, Mousquetaires, Delko, adresse sans rapport, réservation déjà en ligne
+  const n2 = db.run(`UPDATE campaign_items SET status='skipped', error='retiré par l''administrateur (prospect non pertinent)' WHERE campaign_id=? AND status='ready'
+    AND prospect_id IN (SELECT id FROM prospects WHERE name LIKE 'SARL CONDAMINE%' OR name='MAHETHO' OR name='GARAGE CHAUVET' OR name LIKE '%(MAISON K.A.)%' OR name LIKE 'PATLOC%')`, c.id).changes;
+  if (n2) log(`Campagne n° 3 : ${n2} prospect(s) non pertinent(s) retiré(s)`);
   return c.id;
 }
