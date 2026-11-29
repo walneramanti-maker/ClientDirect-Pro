@@ -61,6 +61,8 @@ export async function createBackup(db, { now = new Date() } = {}) {
     const data = encrypt(zlib.gzipSync(fs.readFileSync(tmp), { level: 9 }), secretOf());
     await put(name, data, db.file);
     db.run("INSERT INTO backups(name,bytes,sha256,status,created_at) VALUES(?,?,?,'ok',?)", name, data.length, crypto.createHash('sha256').update(data).digest('hex'), Date.now());
+    // Une sauvegarde réussie clôt les incidents de sauvegarde passagers (panne ponctuelle du stockage) ; ils se rouvrent s'ils reviennent
+    db.run("UPDATE incidents SET resolved_at=? WHERE kind='backup' AND resolved_at IS NULL", Date.now());
     const all = await list(db.file); await remove(all.slice(config.backupKeep), db.file);
     return { name, bytes: data.length };
   } catch (e) {
