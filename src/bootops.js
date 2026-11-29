@@ -610,3 +610,26 @@ export async function controlSample(db, env = process.env, { send, buildMessage,
   const S = config.smtp; const r = await send({ ...S, to: config.adminEmail, data: buildMessage({ from: S.from, fromName: S.fromName, to: config.adminEmail, subject: it.subject, text, unsubscribeUrl: `${config.baseUrl}/stop/controle` }) });
   log(`Copie de contrôle (texte exact de la campagne n° 3, administrateur seul) : objet « ${it.subject} » → ${String(r).slice(0, 60)}`);
 }
+
+/**
+ * Exécution du 29/11 au soir (instruction de l'administrateur : « premier créneau autorisé », sans nouvelle validation) :
+ * - messages aux partenaires disponibles dès maintenant (ils restent derrière les campagnes de prospection et sous le
+ *   plafond quotidien commun ; seuls les horaires locaux et le plafond les retardent) ;
+ * - Initiative Ouest Guyane : adresse officielle contact@initiative-ouestguyane.fr (document de l'État) utilisée si son
+ *   domaine reçoit le courrier, à la place de l'ancienne adresse ; un seul message pour cet organisme.
+ * - e-mail réel de vérification Brevo vers l'administrateur. Une seule fois.
+ */
+export async function executionDimanche(db, { sendTestEmail, adminEmail }, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='execution_2911_soir'")) return null;
+  db.run("INSERT INTO meta(k,v) VALUES('execution_2911_soir',?)", String(Date.now()));
+  const { mxCheck } = await import('./campaigns.js');
+  const out = {};
+  out.partenairesAvances = Number(db.run("UPDATE partner_outreach SET not_before=0 WHERE status='ready'").changes);
+  const off = 'contact@initiative-ouestguyane.fr'; const v = await mxCheck(off); const old = db.one("SELECT id, email, status FROM partner_outreach WHERE org='Initiative Ouest Guyane'");
+  const vOld = old ? await mxCheck(old.email) : null;
+  out.initiativeOuestGuyane = { adresseOfficielle: `${off} → ${v}`, adresseProgrammee: old ? `${old.email} → ${vOld} (${old.status})` : 'absente', dejaProgrammee: !!old };
+  if (old && old.status === 'ready' && v === 'ok' && !db.one('SELECT 1 FROM partner_outreach WHERE email=?', off)) { db.run('UPDATE partner_outreach SET email=? WHERE id=?', off, old.id); out.initiativeOuestGuyane.remplacee = true; }
+  if (adminEmail) { try { const r = await sendTestEmail(adminEmail); out.testBrevo = r?.via === 'smtp' ? 'envoyé par OVH (repli : Brevo a refusé)' : r?.ok ? 'accepté par Brevo' : JSON.stringify(r).slice(0, 80); } catch (e) { out.testBrevo = 'échec : ' + String(e.message).slice(0, 120); } }
+  log(`Exécution du 29/11 (soir) : ${JSON.stringify(out)}`);
+  return out;
+}
