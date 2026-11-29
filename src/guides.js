@@ -67,4 +67,52 @@ export const GUIDES = {
 <h2>Une solution conçue en Guyane</h2>
 <p>ClientDirect Pro est édité par une entreprise de Saint-Laurent-du-Maroni. Votre site est créé en quelques minutes, sans compétence technique, et vous l’essayez <b>gratuitement pendant 14 jours, sans carte bancaire</b>.</p>`
   }
+  ,
+  'reservation-restaurant-en-ligne-sans-commission': {
+    titre: 'Réservation de table en ligne sans commission : le guide pour les restaurants',
+    desc: 'Restaurateurs : comment proposer la réservation de table en ligne sur votre propre site, sans payer de commission par couvert.',
+    corps: `
+<p>Beaucoup de clients réservent leur table le soir, sur leur téléphone, au moment où le restaurant est en plein service et ne peut pas décrocher. Proposer la réservation en ligne, c’est ne plus perdre ces tables.</p>
+<h2>Plateforme de réservation ou site à votre nom ?</h2>
+<p>Les grandes plateformes apportent de la visibilité, mais elles facturent souvent un abonnement, une commission par couvert ou par réservation, et affichent vos concurrents juste à côté de votre fiche. Un site à votre nom avec réservation intégrée garde vos clients chez vous, <b>sans commission sur les réservations</b>.</p>
+<h2>Ce que doit permettre une bonne réservation en ligne</h2>
+<ul><li>choisir la date, l’heure et le nombre de couverts ;</li>
+<li>laisser un message (allergie, anniversaire, terrasse) ;</li>
+<li>vous prévenir immédiatement, par e-mail et dans votre espace ;</li>
+<li>vous laisser confirmer ou refuser chaque demande.</li></ul>
+<h2>Votre carte et vos horaires, à jour</h2>
+<p>Les clients veulent voir la carte, les prix et les horaires avant de réserver. Avec un site que vous modifiez depuis votre téléphone, un plat du jour ou une fermeture exceptionnelle s’affiche en une minute.</p>
+<h2>Essayer avec votre propre restaurant</h2>
+<p>ClientDirect Pro crée le site de votre restaurant avec la réservation de table (formule Pro), le bouton d’appel et WhatsApp. Essai <b>gratuit pendant 14 jours, sans carte bancaire</b> ; si cela ne vous convient pas, vous n’avez rien à faire.</p>`
+  },
+  'site-internet-garage-reservation-entretien': {
+    titre: 'Site internet pour garage : faire réserver l’entretien et les réparations en ligne',
+    desc: 'Garagistes indépendants : recevoir des demandes de rendez-vous et de devis en ligne, même quand vous avez les mains dans le moteur.',
+    corps: `
+<p>Un garagiste indépendant passe sa journée à l’atelier. Pendant une vidange ou un diagnostic, le téléphone sonne dans le vide, et l’automobiliste appelle le garage suivant, souvent un centre d’enseigne nationale qui propose déjà la réservation en ligne.</p>
+<h2>Ce que vos clients attendent</h2>
+<ul><li>réserver une révision, une vidange ou un changement de pneus à une date précise ;</li>
+<li>décrire une panne et demander un devis, avec le modèle du véhicule ;</li>
+<li>connaître vos horaires et vous appeler ou vous écrire en un geste.</li></ul>
+<h2>Des demandes complètes, prêtes à traiter</h2>
+<p>Le formulaire demande la marque, le modèle, l’immatriculation si besoin et la prestation souhaitée. Vous savez quoi commander avant l’arrivée du véhicule, et vous planifiez l’atelier sans allers-retours.</p>
+<h2>Rivaliser avec les grandes enseignes</h2>
+<p>Les centres d’entretien des réseaux nationaux investissent beaucoup dans la réservation en ligne. Un site à votre nom, avec la même facilité de réservation, vous permet de garder votre clientèle de proximité, qui préfère souvent un garagiste de confiance.</p>
+<h2>Essayer gratuitement</h2>
+<p>Avec ClientDirect Pro, la demande de devis est incluse dès la formule Essentiel et la prise de rendez-vous dans la formule Pro. Essai <b>gratuit pendant 14 jours, sans carte bancaire</b>.</p>`
+  },
+  'site-salon-de-coiffure-reservation-en-ligne': {
+    titre: 'Salon de coiffure : proposer la réservation en ligne sur votre propre site',
+    desc: 'Coiffeurs et barbiers : laisser vos clients réserver 24 h/24 pendant que vous coupez, sans dépendre d’une plateforme.',
+    corps: `
+<p>Pendant une coupe ou une couleur, impossible de répondre au téléphone. Chaque appel manqué peut être un rendez-vous perdu. La réservation en ligne permet à vos clients de choisir leur créneau eux-mêmes, à toute heure.</p>
+<h2>Vos prestations, vos durées, vos règles</h2>
+<p>Vous indiquez vos prestations (coupe femme, coupe homme, couleur, barbe…), leur durée et vos horaires. Le client ne voit que les créneaux réellement libres, et vous confirmez chaque demande.</p>
+<h2>Votre salon, pas celui du voisin</h2>
+<p>Sur une plateforme, vos clients voient aussi les autres salons du quartier. Sur votre site, ils ne voient que vous : vos photos, vos tarifs, vos avis, votre bouton WhatsApp.</p>
+<h2>Moins de temps au téléphone, plus de temps au fauteuil</h2>
+<p>Les demandes arrivent par e-mail et dans votre espace professionnel, consultable sur votre téléphone entre deux clients.</p>
+<h2>Essayer sans risque</h2>
+<p>ClientDirect Pro crée le site de votre salon en quelques minutes, avec la réservation en ligne (formule Pro). Essai <b>gratuit pendant 14 jours, sans carte bancaire</b>.</p>`
+  }
 };
