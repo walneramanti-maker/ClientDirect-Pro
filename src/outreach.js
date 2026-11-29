@@ -38,13 +38,13 @@ export const TRADES = {
   },
   securite: {
     metier: 'entreprise de sécurité', clients: 'vos clients professionnels',
-    need: 'Une entreprise qui cherche un prestataire de gardiennage compare d’abord en ligne, puis demande des devis.',
-    does: ['vous demander un devis en précisant le type de site à protéger', 'prendre rendez-vous avec un responsable', 'vous écrire sur WhatsApp, dès que vous ajoutez votre numéro'],
+    need: 'Une entreprise ou un particulier qui cherche une solution de sécurité compare d’abord en ligne, puis demande plusieurs devis.',
+    does: ['vous demander un devis en précisant le site concerné et le besoin', 'prendre rendez-vous avec un responsable', 'vous écrire sur WhatsApp, dès que vous ajoutez votre numéro'],
     plan: 'essentiel', subject: (n) => `${n} : recevoir des demandes de devis qualifiées`
   },
   location: {
     metier: 'loueur de véhicules', clients: 'vos clients',
-    need: 'Un voyageur réserve souvent son véhicule avant d’arriver, depuis son téléphone.',
+    need: 'Vos clients comparent et réservent souvent leur véhicule en ligne, avant même de vous appeler.',
     does: ['réserver un créneau de retrait en ligne, avec les dates souhaitées', 'découvrir vos véhicules disponibles', 'vous écrire sur WhatsApp, dès que vous ajoutez votre numéro'],
     plan: 'pro', subject: (n) => `${n} : des réservations de véhicules en ligne`
   },
