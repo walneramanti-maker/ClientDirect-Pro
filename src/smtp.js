@@ -34,12 +34,12 @@ export function sendMail({ host, port = 465, secure = true, user, pass, from, to
     const cmd = async (line, expect) => { if (line != null) sock.write(line + '\r\n'); const r = await read(); if (!expect.includes(r.code)) throw new Error(`SMTP ${r.code} : ${r.txt.trim().slice(0, 160)}`); return r; };
     (async () => {
       await cmd(null, [220]);
-      let ehlo = await cmd('EHLO clientdirect.pro', [250]);
+      let ehlo = await cmd('EHLO clientdirectpro.fr', [250]);
       if (!secure && /STARTTLS/i.test(ehlo.txt)) {
         await cmd('STARTTLS', [220]);
         sock.removeAllListeners('data'); sock = tls.connect({ socket: sock, servername: host }); attach(sock);
         await new Promise((ok) => sock.once('secureConnect', ok));
-        ehlo = await cmd('EHLO clientdirect.pro', [250]);
+        ehlo = await cmd('EHLO clientdirectpro.fr', [250]);
       }
       if (user) { await cmd('AUTH LOGIN', [334]); await cmd(b64(user), [334]); await cmd(b64(pass), [235]); }
       if (verifyOnly) { try { sock.write('QUIT\r\n'); } catch { /* sans importance */ } clearTimeout(timer); done = true; sock.end(); return resolve('authentification réussie'); }

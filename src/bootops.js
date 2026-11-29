@@ -352,5 +352,51 @@ export function freezeCampaign4(db, log = console.log) {
     if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why} (retiré avant validation)' WHERE id=?`, it.id); n++; }
   }
   if (n) log(`Campagne n° 4 : ${n} prospect(s) non pertinent(s) retiré(s)`);
+  // Décision de l'administrateur du 29/11 : retrait de Road Spirit, Business Pièces Auto, MR Investissement ; après vérification
+  // publique, retrait de Carnot Coiffure (réservation déjà sur Planity), Max's (plusieurs salons à Amiens) et Le Spécial
+  // (restauration rapide, réservation de table peu pertinente). Margherita et Pierre Bistrot : enseigne réelle utilisée.
+  const n3 = db.run(`UPDATE campaign_items SET status='skipped', error='retiré après vérification (décision de l''administrateur du 29/11)' WHERE campaign_id=? AND status='ready'
+    AND prospect_id IN (SELECT id FROM prospects WHERE name IN ('MR INVESTISSEMENT','ELDIA','LELOUP I C','MAX''S EXTERIEUR') OR name LIKE 'BOXER TRIPLE%' OR name LIKE 'BUSINESS (BUSINESS PIECES AUTO)%')`, c.id).changes;
+  if (n3) log(`Campagne n° 4 : ${n3} prospect(s) retiré(s) après vérification`);
+  const r1 = db.run("UPDATE prospects SET name='CGF (MARGHERITA)' WHERE name='CGF' AND email='margheritarouen@gmail.com'").changes;
+  const r2 = db.run("UPDATE prospects SET name='FANANDE (PIERRE BISTROT)' WHERE name='FANANDE' AND email='contact@pierrebistrot.fr'").changes;
+  if (r1 + r2) log(`Campagne n° 4 : enseigne réelle utilisée pour ${r1 + r2} restaurant(s) (Margherita, Pierre Bistrot)`);
   return c.id;
+}
+
+/** Incident Stripe du 28/11 à 12 h 40 : provoqué par un test de sécurité (envoi volontaire non signé), pas par Stripe. Clos une fois. */
+export function closeStripeTestIncident(db, now = Date.now(), log = console.log) {
+  const a = Date.parse('2026-11-28T12:40:00Z'), b = Date.parse('2026-11-28T12:41:30Z');
+  const n = Number(db.run("UPDATE incidents SET resolved_at=? WHERE resolved_at IS NULL AND kind='webhook' AND count=1 AND message LIKE 'Notification Stripe refusée%' AND first_at BETWEEN ? AND ?", now, a, b).changes);
+  if (n) log('Incident Stripe du 28/11 12:40 clos : test de sécurité volontaire (requête non signée), aucune notification Stripe réelle refusée');
+  return n;
+}
+
+/**
+ * DELIV_PROBE=<jeton> : test de délivrabilité, UNE fois par jeton, adressé UNIQUEMENT à l'administrateur (jamais à un prospect).
+ * Quatre variantes envoyées par le même serveur que les campagnes, à 90 s d'intervalle, pour isoler ce qui fait disparaître
+ * les e-mails commerciaux : A = message de campagne complet (liens personnels neutralisés), B = version courte avec un seul
+ * lien, C = version courte sans aucun lien, D = message neutre. Chaque message porte une référence « Réf. <jeton>-X ».
+ */
+export async function deliverabilityProbe(db, env = process.env, { send, config, buildMessage, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }, log = console.log) {
+  const tok = String(env.DELIV_PROBE || '').trim(); if (!tok || !config.adminEmail) return null;
+  if (db.one("SELECT v FROM meta WHERE k='deliv_probe'")?.v === tok) return { deja: tok };
+  db.run("INSERT INTO meta(k,v) VALUES('deliv_probe',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", tok);
+  const it = db.one("SELECT i.subject, i.message FROM campaign_items i WHERE i.message IS NOT NULL AND i.message!='' ORDER BY (i.status='sent') DESC, i.id LIMIT 1");
+  const full = String(it?.message || '').replace(/https?:\/\/\S+\/(demo|stop)\/[\w-]+/g, 'https://clientdirectpro.fr/').replace(/claim=[\w-]+/g, 'claim=0');
+  const short = (link) => `Bonjour,\n\nJe m'appelle Walner Amantie, je suis le fondateur de ClientDirect Pro, en Guyane.\n\nJ'aide les artisans et commerçants indépendants à recevoir leurs rendez-vous et leurs demandes de devis directement sur un site à leur nom.\n\nEst-ce un sujet pour vous en ce moment ? Si oui, je peux vous montrer un exemple adapté à votre activité.${link ? `\n\nPour voir à quoi cela ressemble : ${link}` : ''}\n\nBien cordialement,\nWalner Amantie\n+594 694 09 91 68\n\nSi vous ne souhaitez pas être recontacté, répondez simplement STOP.`;
+  const variants = [
+    ['A', it?.subject || 'Votre site et vos réservations en ligne', full],
+    ['B', 'Une question sur vos demandes de rendez-vous', short('https://clientdirectpro.fr/')],
+    ['C', 'Une question sur vos demandes de rendez-vous', short('')],
+    ['D', 'Point d’étape ClientDirect Pro', 'Bonjour,\n\nCeci est un message de vérification technique de la messagerie ClientDirect Pro.\n\nWalner']
+  ];
+  const S = config.smtp; const out = {};
+  for (const [k, subject, text] of variants) {
+    try { const r = await send({ ...S, to: config.adminEmail, data: buildMessage({ from: S.from, fromName: S.fromName, to: config.adminEmail, subject, text: `${text}\n\nRéf. ${tok}-${k}` }) }); out[k] = String(r).slice(0, 60); }
+    catch (e) { out[k] = 'échec : ' + String(e.message).slice(0, 80); }
+    if (k !== 'D') await wait(90000);
+  }
+  log(`Test de délivrabilité ${tok} (à l’administrateur uniquement) : ${JSON.stringify(out)}`);
+  return out;
 }
