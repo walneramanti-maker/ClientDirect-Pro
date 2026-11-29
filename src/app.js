@@ -239,9 +239,9 @@ export function createApp(db) {
 
   // ---------- inscription ----------
   // Balise discrète envoyée au premier champ rempli (aucune donnée saisie n'est transmise)
+  on('POST', '/f/vu', (c) => { if (sameOrigin(c.req) && c.vu) c.vu(); send(c.res, 204, ''); });
   on('POST', '/f/commence', (c) => { if (sameOrigin(c.req) && c.funnel) F.count(db, 'formulaire_commence'); send(c.res, 204, ''); });
   on('GET', '/inscription', (c) => {
-    if (c.funnel) F.count(db, 'page_inscription', F.channelOf(c.req, c.url, [new URL(config.baseUrl).hostname, config.rootDomain].filter(Boolean)));
     const claim = c.url.searchParams.get('claim'); const demo = claim ? demoTenantByToken(db, claim) : null;
     if (claim && !demo) return html(c.res, V.messagePage('Lien expiré', 'Cette démonstration a déjà été activée ou n’existe plus.', ['Créer un site', '/inscription']), 404);
     const plan = c.url.searchParams.get('formule'); const tpl = c.url.searchParams.get('tpl');
@@ -913,13 +913,19 @@ export function createApp(db) {
     // Entonnoir : visiteurs réels (hors robots et comptes connectés), une fois par jour et par navigateur
     // Les contrôles automatiques (marqueur cdp_audit) ne sont jamais comptés comme visiteurs réels
     c.funnel = !siteSlug && !session && !F.isBot(req) && cookies.cdp_audit !== '1';
-    if (c.funnel && method0(req) === 'GET' && (path === '/' || /^\/(metiers|territoires|exemple|tarifs|demo)(\/|$)/.test(path) || path === '/exemples')) {
-      const today = new Date().toISOString().slice(0, 10);
-      const own = [mainHost, config.rootDomain].filter(Boolean);
-      F.count(db, 'page:' + (path === '/' ? 'accueil' : path.split('/')[1]), '');
-      if (cookies.cdp_v !== today) { F.count(db, 'visite', F.channelOf(req, url, own)); extra.push(cookie('cdp_v', today, { maxAge: 86400 })); }
+    // Visites et pages vues : comptées par la balise /f/vu (navigateur réel), plus à la requête (robots sans cookie)
+    if (c.funnel && method0(req) === 'POST' && path === '/f/vu') {
+      c.vu = () => {
+        const f = c.form || {}; const p = String(f.p || '').slice(0, 200); let u; try { u = new URL(p + String(f.s || '').slice(0, 300), config.baseUrl); } catch { return; }
+        const today = new Date().toISOString().slice(0, 10); const own = [mainHost, config.rootDomain].filter(Boolean);
+        const r = { headers: { ...req.headers, referer: String(f.r || '').slice(0, 300) } };
+        if (p === '/inscription') F.count(db, 'page_inscription', F.channelOf(r, u, own));
+        if (!(p === '/' || /^\/(metiers|territoires|exemple|tarifs|demo|guides)(\/|$)/.test(p) || p === '/exemples')) return;
+        F.count(db, 'page:' + (p === '/' ? 'accueil' : p.split('/')[1]), '');
+        if (cookies.cdp_v !== today) { F.count(db, 'visite', F.channelOf(r, u, own)); extra.push(cookie('cdp_v', today, { maxAge: 86400 })); }
+      };
     }
-    if (extra.length) { const orig = res.writeHead.bind(res); res.writeHead = (st, h = {}) => { const sc = h['Set-Cookie']; h['Set-Cookie'] = [...extra, ...(sc ? [].concat(sc) : [])]; return orig(st, h); }; }
+    { const orig = res.writeHead.bind(res); res.writeHead = (st, h = {}) => { const sc = h['Set-Cookie']; if (extra.length) h['Set-Cookie'] = [...extra, ...(sc ? [].concat(sc) : [])]; return orig(st, h); }; }
     return withLang(lang, async () => {
       { const q = new URLSearchParams(url.search); q.delete('lang'); setQuery(q.toString()); }
     try {

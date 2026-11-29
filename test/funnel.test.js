@@ -48,15 +48,18 @@ test('parcours réel mesuré de bout en bout (visite → inscription), robots ig
   try {
     const UA = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)' };
     const c = app.client();
+    // Les visites sont comptées par la balise du navigateur (/f/vu), pas par la simple requête
     await c.get('/', { ...UA, referer: 'https://www.google.fr/' });
-    await c.get('/metiers/garage', UA); // même visiteur, même jour : une seule visite
-    await app.client().get('/', { 'user-agent': 'Googlebot/2.1' });
-    await c.get('/inscription', UA);
+    await app.client().get('/metiers/garage', UA); // robot sans script : rien n'est compté
+    await c.post('/f/vu', { p: '/', s: '', r: 'https://www.google.fr/' }, UA);
+    await c.post('/f/vu', { p: '/metiers/garage', s: '', r: '' }, UA); // même visiteur, même jour : une seule visite
+    await app.client().post('/f/vu', { p: '/', s: '', r: '' }, { 'user-agent': 'Googlebot/2.1' });
+    await c.get('/inscription', UA); await c.post('/f/vu', { p: '/inscription', s: '', r: '' }, UA);
     await c.post('/f/commence', {}, UA);
     await c.submit('/inscription', '/inscription', { business: '', name: 'X', email: 'pas-un-email', password: 'MotDePasse2026', cgu: 'on', plan: 'pro' });
     const day = new Date().toISOString().slice(0, 10);
     const r = funnelReport(app.db, day, day);
-    assert.equal(r.etapes.visite, 1); assert.equal(r.canaux.google, 1);
+    assert.equal(r.etapes.visite, 1); assert.equal(r.canaux.google, 1); assert.equal(r.etapes.page_inscription, 1); assert.equal(r.pagesVues.metiers, 1);
     assert.equal(r.etapes.formulaire_commence, 1); assert.ok(r.etapes.envoi >= 1);
     assert.ok(r.erreursParChamp.email >= 1 && r.erreursParChamp.entreprise >= 1);
     await signup(app, { email: 'funnel@test.fr' });
