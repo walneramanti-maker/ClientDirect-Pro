@@ -123,7 +123,7 @@ function businessHours(p, now) {
  * interdits ; un blocage du compte toucherait aussi les e-mails transactionnels et les autres projets du compte). */
 export const brevoRelay = (host) => /(^|\.)brevo\.com$|sendinblue/i.test(String(host || ''));
 export function sendingReady() { const s = config.smtp; return config.campaignSending && !!(s.host && s.user && s.pass && s.from) && !brevoRelay(s.host); }
-export function sentToday(db, now = Date.now()) { return db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=?', now - (now % 864e5)).n; }
+export function sentToday(db, now = Date.now()) { const d0 = now - (now % 864e5); return db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=?', d0).n + db.one("SELECT COUNT(*) n FROM partner_outreach WHERE status='sent' AND sent_at>=?", d0).n; }
 /** Une relance s'arrête dès que l'entreprise a répondu, s'est opposée, s'est inscrite, a refusé ou si l'adresse est invalide. */
 const FOLLOWUP_OK = "p.status IN ('contacted','demo') AND p.replied_at IS NULL AND p.bounced_at IS NULL AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.prospect_id=p.id AND t.status!='demo')";
 /**
@@ -225,4 +225,37 @@ export function refreshDraftTexts(db) {
 /** Doublons d'adresse entre campagnes en cours ou passées (doit rester à 0). */
 export function duplicateAddresses(db) {
   return db.all("SELECT LOWER(i.to_addr) a, COUNT(DISTINCT i.prospect_id) n FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status!='canceled' AND c.channel='email' AND i.to_addr IS NOT NULL GROUP BY LOWER(i.to_addr) HAVING n>1").length;
+}
+
+/** Contrôle d'une adresse juste avant l'envoi : format, adresse non automatique, domaine doté d'un serveur de messagerie (MX). */
+export async function mxCheck(email, resolveMx = null) {
+  const e = String(email || '').trim().toLowerCase();
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e)) return 'format invalide';
+  if (/^(no-?reply|ne-?pas-?repondre|donotreply|mailer-daemon|postmaster)@/.test(e)) return 'adresse automatique';
+  const mx = resolveMx || (async (d) => new (await import('node:dns')).promises.Resolver({ timeout: 4000, tries: 2 }).resolveMx(d));
+  return mx(e.split('@')[1]).then((l) => (Array.isArray(l) && l.some((x) => x && x.exchange && x.exchange !== '.') ? 'ok' : 'aucun serveur de messagerie'), (err) => (/ENOTFOUND|ENODATA|NXDOMAIN/.test(String(err.code)) ? 'domaine sans messagerie' : 'indéterminé'));
+}
+/**
+ * Messages aux partenaires validés par l'administrateur (un seul message, aucune relance). Ils passent APRÈS les campagnes
+ * de prospection validées (plus aucun premier message prêt), sous le même plafond quotidien, le même espacement et les
+ * mêmes heures ouvrées (heure locale du territoire du destinataire). Adresse recontrôlée juste avant l'envoi.
+ */
+export async function sendPartnerNext(db, { now = Date.now(), send = sendMail, resolveMx = null } = {}) {
+  if (!sendingReady()) return { skipped: 'envoi désactivé' };
+  if (sentToday(db, now) >= config.campaignDailyMax) return { skipped: 'plafond quotidien' };
+  const last = Number(db.one("SELECT v FROM meta WHERE k='campaign_last_send'")?.v || 0);
+  if (now - last < config.campaignGapMin * 60e3) return { skipped: 'espacement' };
+  if (db.one("SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status='approved' AND c.channel='email' AND i.status='ready' LIMIT 1")) return { skipped: 'campagnes de prospection en cours' };
+  for (const it of db.all("SELECT * FROM partner_outreach WHERE status='ready' AND not_before<=? ORDER BY pertinence DESC, id LIMIT 60", now)) {
+    if (isSuppressed(db, { email: it.email })) { db.run("UPDATE partner_outreach SET status='skipped', error='opposition' WHERE id=?", it.id); continue; }
+    if (!businessHours({ postal: it.postal }, now)) continue;
+    const v = await mxCheck(it.email, resolveMx);
+    if (v === 'indéterminé') continue; // panne DNS passagère : nouvel essai au passage suivant
+    if (v !== 'ok') { db.run("UPDATE partner_outreach SET status='skipped', error=? WHERE id=?", `vérification avant envoi : ${v}`, it.id); continue; }
+    db.run("INSERT INTO meta(k,v) VALUES('campaign_last_send',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", String(now));
+    const data = buildMessage({ from: config.smtp.from, fromName: config.smtp.fromName, to: it.email, subject: it.subject, text: it.message });
+    try { await send({ ...config.smtp, to: it.email, data }); db.run("UPDATE partner_outreach SET status='sent', sent_at=? WHERE id=?", now, it.id); return { partenaire: it.id }; }
+    catch (e) { db.run("UPDATE partner_outreach SET status='skipped', error=? WHERE id=?", String(e.message).slice(0, 200), it.id); recordIncident(db, { kind: 'campagne', severity: 'info', message: `Envoi partenaire refusé : ${String(e.message).slice(0, 140)}` }); return { error: e.message }; }
+  }
+  return { skipped: 'aucun message partenaire à cette heure' };
 }

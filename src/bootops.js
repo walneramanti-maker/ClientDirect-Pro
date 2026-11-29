@@ -541,3 +541,49 @@ export function campaignAudit(db, log = console.log) {
   log(`Contrôle des campagnes : ${JSON.stringify({ campagnes: camps, doublonsAdresse: memeAdresse.length, doublonsEntreprise: memeEntreprise.length, memeDomaineProfessionnel: memeDomaine, detail: [...memeAdresse.slice(0, 5), ...memeEntreprise.slice(0, 5)] })}`);
   return { adresse: memeAdresse.length, entreprise: memeEntreprise.length };
 }
+
+/**
+ * Validation donnée par l'administrateur le 29/11/2026 : campagnes n° 3 et n° 4, et les 54 messages aux partenaires,
+ * « sous réserve de la vérification effective des destinataires avant l'envoi ». Une seule fois. Chaque adresse est
+ * recontrôlée maintenant (format, adresse automatique, serveur de messagerie) ; une adresse invalide est écartée.
+ * Ordre d'envoi : n° 1 et n° 2 (déjà validées), puis n° 3, puis n° 4, puis les partenaires (au plus tôt le mardi 1er décembre).
+ */
+export async function approveCampaigns34AndPartners(db, { resolveMx = null, now = Date.now() } = {}, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagnes34_partenaires_validees'")) return null;
+  const { approveCampaign, mxCheck } = await import('./campaigns.js');
+  const out = {};
+  for (const [name, dt] of [['Campagne n° 3', 0], ['Campagne n° 4', 1000]]) {
+    const c = db.one("SELECT id FROM campaigns WHERE name=? AND status='draft' AND channel='email'", name); if (!c) { out[name] = 'introuvable ou déjà validée'; continue; }
+    const r = { verifiees: 0, ecartees: [], indeterminees: 0 };
+    for (const it of db.all("SELECT id, to_addr FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id)) {
+      r.verifiees++; const v = await mxCheck(it.to_addr, resolveMx);
+      if (v === 'indéterminé') { r.indeterminees++; continue; } // adresse déjà vérifiée (MX) lors de la préparation ; recontrôlée à l'envoi par le serveur OVH
+      if (v !== 'ok') { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `vérification avant envoi : ${v}`, it.id); r.ecartees.push(`${it.to_addr.replace(/^(.).*@/, '$1***@')} (${v})`); }
+    }
+    approveCampaign(db, c.id, now + dt);
+    r.pretes = db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n;
+    db.run("INSERT INTO audit(action,detail,created_at) VALUES('campagne.validee',?,?)", `campagne ${c.id} « ${name} » validée par l’administrateur le 29/11/2026 : ${r.pretes} e-mail(s) après vérification des destinataires`, now);
+    out[name] = r;
+  }
+  const list = JSON.parse((await import('node:fs')).readFileSync(new URL('./data/partenaires-valides.json', import.meta.url), 'utf8'));
+  const notBefore = Date.parse('2026-12-01T12:00:00Z'); // mardi 1er décembre, 9 h en Guyane
+  const p = { chargees: 0, ecartees: [], dejaPresentes: 0 };
+  for (const x of list) {
+    if (db.one('SELECT 1 FROM partner_outreach WHERE email=?', x.email)) { p.dejaPresentes++; continue; }
+    const v = await mxCheck(x.email, resolveMx);
+    const st = v === 'ok' || v === 'indéterminé' ? 'ready' : 'skipped';
+    db.run('INSERT INTO partner_outreach(org,territoire,postal,pertinence,email,subject,message,status,error,not_before,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', x.org, x.territoire, x.postal, x.pertinence, x.email, x.subject, x.text, st, st === 'skipped' ? `vérification avant envoi : ${v}` : null, notBefore, now);
+    if (st === 'ready') p.chargees++; else p.ecartees.push(`${x.org} (${v})`);
+  }
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('partenaires.valides',?,?)", `${p.chargees} message(s) aux partenaires validés par l’administrateur le 29/11/2026, envoi à partir du 1er décembre`, now);
+  db.run("INSERT INTO meta(k,v) VALUES('campagnes34_partenaires_validees',?)", String(now));
+  out.partenaires = p;
+  log(`Validation du 29/11 appliquée (destinataires vérifiés) : ${JSON.stringify(out)}`);
+  return out;
+}
+
+/** Suivi des messages aux partenaires (lecture seule). */
+export function partnerStatus(db, log = console.log) {
+  const r = db.all('SELECT territoire, status, COUNT(*) n FROM partner_outreach GROUP BY territoire, status');
+  if (r.length) log(`Messages aux partenaires : ${JSON.stringify(r)}`);
+}

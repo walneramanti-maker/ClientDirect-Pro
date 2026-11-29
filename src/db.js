@@ -122,6 +122,7 @@ const MIGRATIONS = [
   `ALTER TABLE prospects ADD COLUMN email_ok INTEGER`,
   `ALTER TABLE prospects ADD COLUMN email_checked_at INTEGER`,
   `CREATE TABLE IF NOT EXISTS funnel(day TEXT NOT NULL, step TEXT NOT NULL, channel TEXT NOT NULL DEFAULT '', n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, step, channel))`,
+  `CREATE TABLE IF NOT EXISTS partner_outreach(id INTEGER PRIMARY KEY, org TEXT NOT NULL, territoire TEXT NOT NULL, postal TEXT NOT NULL, pertinence INTEGER NOT NULL DEFAULT 1, email TEXT NOT NULL UNIQUE, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ready', error TEXT, not_before INTEGER NOT NULL DEFAULT 0, sent_at INTEGER, created_at INTEGER NOT NULL)`
 ];
 
 export function openDb(file, { appEnv = null } = {}) {
