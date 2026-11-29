@@ -45,7 +45,10 @@ export function commercialReport(db, now = Date.now()) {
   const n = (sql, ...a) => db.one(sql, ...a).n;
   const prospection = {
     prospects: n("SELECT COUNT(*) n FROM prospects WHERE status!='optout'"),
-    joignablesEmail: n("SELECT COUNT(*) n FROM prospects WHERE email IS NOT NULL AND email!='' AND status!='optout' AND bounced_at IS NULL"),
+    // Même définition que le détail par territoire : adresse vérifiée (serveur de messagerie), sans rebond ni opposition
+    joignablesEmail: n("SELECT COUNT(*) n FROM prospects WHERE email_ok=1 AND status!='optout' AND bounced_at IS NULL"),
+    adressesEnAttenteDeVerification: n("SELECT COUNT(*) n FROM prospects WHERE email IS NOT NULL AND email!='' AND email_ok IS NULL AND status!='optout' AND bounced_at IS NULL"),
+    adressesRejetees: n("SELECT COUNT(*) n FROM prospects WHERE email IS NOT NULL AND email!='' AND email_ok=0"),
     contactesTotal: n("SELECT COUNT(DISTINCT prospect_id) n FROM campaign_items WHERE status='sent'"),
     contactesAujourdhui: n("SELECT COUNT(*) n FROM campaign_items WHERE status='sent' AND sent_at>=?", d0),
     relancesEnvoyees: n('SELECT COUNT(*) n FROM campaign_items WHERE step>0'),

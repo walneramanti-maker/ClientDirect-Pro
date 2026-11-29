@@ -587,3 +587,26 @@ export function partnerStatus(db, log = console.log) {
   const r = db.all('SELECT territoire, status, COUNT(*) n FROM partner_outreach GROUP BY territoire, status');
   if (r.length) log(`Messages aux partenaires : ${JSON.stringify(r)}`);
 }
+
+/** Diagnostic des rebonds (lecture seule) : entreprise, adresse masquée, date, erreur enregistrée lors de l'envoi. */
+export function bounceDetails(db, log = console.log) {
+  const rows = db.all(`SELECT p.name, p.email, p.bounced_at, (SELECT GROUP_CONCAT(COALESCE(i.error,''), ' | ') FROM campaign_items i WHERE i.prospect_id=p.id) err,
+    (SELECT GROUP_CONCAT(c.name, ' | ') FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE i.prospect_id=p.id) camp FROM prospects p WHERE p.bounced_at IS NOT NULL`);
+  log(`Rebonds enregistrés : ${JSON.stringify(rows.map((r) => ({ entreprise: r.name, adresse: String(r.email || '').replace(/^(.).*@/, '$1***@'), date: new Date(r.bounced_at).toISOString(), campagne: r.camp, erreur: String(r.err || '').slice(0, 300) })))}`);
+}
+/** Contrôle (sans envoi) d'une adresse candidate proposée à l'administrateur. */
+export async function mxProbe(emails, log = console.log) {
+  const { mxCheck } = await import('./campaigns.js');
+  for (const e of emails) log(`Contrôle d'adresse candidate (aucun envoi) : ${e} → ${await mxCheck(e)}`);
+}
+/** CONTROL_SAMPLE=<jeton> : copie, à l'administrateur seul, du prochain premier e-mail de campagne qui partira (texte exact, liens neutres). Une fois par jeton. */
+export async function controlSample(db, env = process.env, { send, buildMessage, config }, log = console.log) {
+  const tok = String(env.CONTROL_SAMPLE || '').trim(); if (!tok || !config.adminEmail) return null;
+  if (db.one("SELECT v FROM meta WHERE k='control_sample'")?.v === tok) return null;
+  db.run("INSERT INTO meta(k,v) VALUES('control_sample',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", tok);
+  const it = db.one("SELECT i.subject, i.message FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.name='Campagne n° 3' AND i.status='ready' ORDER BY i.id LIMIT 1");
+  if (!it) return log('Copie de contrôle : aucun message prêt');
+  const text = it.message.replace(/https?:\/\/\S+\/demo\/[\w-]+/g, `${config.baseUrl}/exemples`).replace(/(https?:\/\/\S+\/stop\/)[\w-]+/g, '$1controle');
+  const S = config.smtp; const r = await send({ ...S, to: config.adminEmail, data: buildMessage({ from: S.from, fromName: S.fromName, to: config.adminEmail, subject: it.subject, text, unsubscribeUrl: `${config.baseUrl}/stop/controle` }) });
+  log(`Copie de contrôle (texte exact de la campagne n° 3, administrateur seul) : objet « ${it.subject} » → ${String(r).slice(0, 60)}`);
+}

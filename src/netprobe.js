@@ -17,7 +17,10 @@ export async function probeNetwork() {
   try {
     const res = await http.fetch('https://api.brevo.com/v3/account', { headers: { accept: 'application/json', ...(config.brevoKey ? { 'api-key': config.brevoKey } : {}) }, signal: AbortSignal.timeout(15000) });
     r.brevoApi = res.status === 200 ? 'joignable, clé valide' : res.status === 403 && config.brevoKey ? `clé refusée (403)${config.smtp?.host ? ' : e-mails envoyés par la messagerie professionnelle (repli)' : ' : AUCUN repli configuré'}` : res.status === 401 ? (config.brevoKey ? 'joignable, CLÉ REFUSÉE' : 'joignable (clé non encore configurée)') : `joignable, HTTP ${res.status}`;
+    if (res.status !== 200) { const b = await res.text().catch(() => ''); r.brevoReponse = b.replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, (ip) => ip).slice(0, 200); }
   } catch (e) { r.brevoApi = `injoignable (${e.message})`; }
+  // Adresse IP de sortie du serveur (à autoriser chez Brevo si la clé est refusée pour « adresse IP non reconnue »)
+  try { r.ipSortie = (await (await http.fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(8000) })).json()).ip; } catch { r.ipSortie = 'inconnue'; }
   // Serveurs OpenStreetMap (coordonnées gratuites) : requête minimale, cause exacte en cas d'échec
   r.overpass = {};
   for (const api of config.overpassApis) {
