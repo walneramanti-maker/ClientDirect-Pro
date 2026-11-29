@@ -193,7 +193,7 @@ export function prepareDrafts(db, now = Date.now()) {
   // Une entreprise n'est que dans une campagne à la fois : l'e-mail d'abord (envoi et relances automatiques),
   // les appels pour les entreprises de potentiel A joignables seulement par téléphone
   const plans = [
-    { channel: 'email', minPotential: 50, size: 30, balance: true, label: 'e-mails, métropole et Outre-mer' },
+    { channel: 'email', minPotential: 0, size: 30, balance: true, label: 'e-mails, métropole et Outre-mer' },
     { channel: 'appel', minPotential: 75, size: 300, label: 'appels, potentiel A' }
   ];
   const out = {};
