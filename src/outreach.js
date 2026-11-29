@@ -37,7 +37,7 @@ export const TRADES = {
     plan: 'pro', subject: (n) => `${n} : la réservation de table en ligne, sans commission`
   },
   securite: {
-    metier: 'entreprise de sécurité', clients: 'vos clients professionnels',
+    metier: 'entreprise de sécurité', clients: 'vos clients',
     need: 'Une entreprise ou un particulier qui cherche une solution de sécurité compare d’abord en ligne, puis demande plusieurs devis.',
     does: ['vous demander un devis en précisant le site concerné et le besoin', 'prendre rendez-vous avec un responsable', 'vous écrire sur WhatsApp, dès que vous ajoutez votre numéro'],
     plan: 'essentiel', subject: (n) => `${n} : recevoir des demandes de devis qualifiées`
