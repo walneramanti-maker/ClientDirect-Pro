@@ -565,7 +565,7 @@ export async function approveCampaigns34AndPartners(db, { resolveMx = null, now 
     db.run("INSERT INTO audit(action,detail,created_at) VALUES('campagne.validee',?,?)", `campagne ${c.id} « ${name} » validée par l’administrateur le 29/11/2026 : ${r.pretes} e-mail(s) après vérification des destinataires`, now);
     out[name] = r;
   }
-  const list = JSON.parse((await import('node:fs')).readFileSync(new URL('./data/partenaires-valides.json', import.meta.url), 'utf8'));
+  const list = JSON.parse((await import('node:fs')).readFileSync(new URL('./partenaires-valides.json', import.meta.url), 'utf8'));
   const notBefore = Date.parse('2026-12-01T12:00:00Z'); // mardi 1er décembre, 9 h en Guyane
   const p = { chargees: 0, ecartees: [], dejaPresentes: 0 };
   for (const x of list) {
