@@ -192,9 +192,9 @@ export function autoResolveIncidents(db, now = Date.now()) {
 }
 
 /** Aperçu de la campagne e-mail préparée (pour validation) : entreprises, besoin constaté, objet. Adresses masquées. */
-export function campaignPreview(db, log = console.log) {
+export function campaignPreview(db, log = console.log, only = null) {
   // Le brouillon à valider d'abord ; sinon la dernière campagne validée
-  const c = db.one("SELECT id, name, size, status FROM campaigns WHERE channel='email' AND status IN ('draft','approved') ORDER BY (status='draft') DESC, (name LIKE 'Préparée automatiquement%') ASC, id DESC LIMIT 1");
+  const c = db.one(`SELECT id, name, size, status FROM campaigns WHERE channel='email' AND status IN ('draft','approved') ${only ? 'AND id=' + Number(only) : ''} ORDER BY (status='draft') DESC, (name LIKE 'Préparée automatiquement%') ASC, id DESC LIMIT 1`);
   if (!c) return log('Aperçu campagne : aucune campagne e-mail préparée');
   log(`Contrôle des doublons d'adresse entre campagnes : ${duplicateAddresses(db)}`);
   const rows = db.all('SELECT p.name, p.city, p.dept, p.postal, p.tpl, p.activity, p.naf, p.site_status, p.site_flags, p.potential, p.email, i.subject FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status=\'ready\' ORDER BY p.potential DESC, i.id', c.id);
@@ -335,4 +335,11 @@ export function freezeCampaign3(db, log = console.log) {
     AND prospect_id IN (SELECT id FROM prospects WHERE name LIKE 'SARL CONDAMINE%' OR name='MAHETHO' OR name='GARAGE CHAUVET' OR name LIKE '%(MAISON K.A.)%' OR name LIKE 'PATLOC%')`, c.id).changes;
   if (n2) log(`Campagne n° 3 : ${n2} prospect(s) non pertinent(s) retiré(s)`);
   return c.id;
+}
+
+/** Campagne n° 4 : le brouillon automatique préparé le 29/11 après la n° 3, figé pour être présenté à l'utilisateur (rien n'est validé). */
+export function freezeCampaign4(db, log = console.log) {
+  if (db.one("SELECT 1 FROM campaigns WHERE name='Campagne n° 4' AND status!='canceled'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Préparée automatiquement%' AND id>33 ORDER BY id DESC LIMIT 1");
+  if (!c) return null; db.run("UPDATE campaigns SET name='Campagne n° 4' WHERE id=?", c.id); log(`Campagne ${c.id} figée sous le nom « Campagne n° 4 »`); return c.id;
 }
