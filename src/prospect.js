@@ -129,7 +129,7 @@ const fold = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 /** Vrai si le nom affiché est celui d'une personne (« Rémi François ») plutôt qu'un nom commercial. */
 export function isPersonName(name) {
   const w = String(name || '').trim().split(/\s+/);
-  return w.length >= 2 && w.length <= 3 && w.some((x) => PRENOMS.has(fold(x).replace(/[^a-z]/g, ''))) && !/\d|&|\b(garage|salon|coiffure|beaute|institut|restaurant|cafe|bar|pizza|auto|location|securite|bati|elec|plomberie)\b/i.test(fold(name));
+  return w.length >= 2 && w.length <= 3 && w.some((x) => PRENOMS.has(fold(x).replace(/[^a-z]/g, ''))) && !/\d|&|\b(garage|salon|coiffure|beaute|institut|restaurant|cafe|bar|bistrot|brasserie|pizzeria|pizza|traiteur|boulangerie|patisserie|barbier|spa|esthetique|menuiserie|carrosserie|auto|location|securite|bati|elec|plomberie)\b/i.test(fold(name));
 }
 /** Jeton de démonstration stable (le même lien survit à un redémarrage du serveur). */
 export const demoTokenFor = (siren) => hmac(config.secret, 'demo:' + siren).slice(0, 32);
