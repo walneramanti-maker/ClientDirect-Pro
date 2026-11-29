@@ -89,5 +89,27 @@ export function commercialReport(db, now = Date.now()) {
   const hier = funnelReport(db, ago(1), ago(1));
   const essentiel = { visiteursReelsHier: hier.etapes.visite, visiteursReels7j: entonnoir.septJours.etapes.visite, demosConsulteesHier: hier.etapes.demo_vue, demosConsultees7j: entonnoir.septJours.etapes.demo_vue,
     inscriptionsMois: clients.inscriptionsMois, abonnesPayants: clients.abonnesPayants, chiffreAffairesMois: argent.encaisseMois, depensesMois: argent.depensesMois, beneficeNetMois: argent.beneficeNetMois };
-  return { jour: day, essentiel, prospection, entonnoir, clients, parFormule, argent, servicesPayants };
+  return { jour: day, essentiel, parTerritoire: territoryReport(db, now), prospection, entonnoir, clients, parFormule, argent, servicesPayants };
+}
+
+/** Résultats par territoire : prospects, e-mails envoyés, réponses, inscriptions, abonnés, chiffre d'affaires et bénéfice net du mois. */
+export const TERRITOIRES_BILAN = [['metropole', 'Métropole', null, 'FR'], ['guyane', 'Guyane', '973', 'GF'], ['guadeloupe', 'Guadeloupe', '971', 'GP'], ['martinique', 'Martinique', '972', 'MQ'], ['reunion', 'La Réunion', '974', 'RE'], ['mayotte', 'Mayotte', '976', 'YT']];
+export function territoryReport(db, now = Date.now()) {
+  const m0 = Date.parse(dayIso(now).slice(0, 7) + '-01T00:00:00Z'); const DOMS = "('971','972','973','974','976')";
+  const out = {};
+  for (const [key, label, dept, cc] of TERRITOIRES_BILAN) {
+    const w = dept ? 'p.dept=?' : `p.dept NOT IN ${DOMS}`; const a = dept ? [dept] : [];
+    const n = (sql, ...x) => db.one(sql, ...x).n;
+    const enc = db.one(`SELECT COALESCE(SUM(i.amount_cents),0) c, COUNT(*) k FROM invoices i JOIN tenants t ON t.id=i.tenant_id WHERE ${REAL} AND t.country=? AND i.status='paid' AND i.paid_at>=?`, cc, m0);
+    const ca = enc.c / 100; const frais = ca ? ca * config.costs.stripePct + enc.k * config.costs.stripeFixed : 0;
+    out[key] = { territoire: label,
+      prospects: n(`SELECT COUNT(*) n FROM prospects p WHERE ${w} AND p.status!='optout'`, ...a),
+      joignablesEmail: n(`SELECT COUNT(*) n FROM prospects p WHERE ${w} AND p.email_ok=1 AND p.bounced_at IS NULL AND p.status!='optout'`, ...a),
+      emailsEnvoyes: n(`SELECT COUNT(*) n FROM campaign_sends s JOIN campaign_items i ON i.id=s.item_id JOIN prospects p ON p.id=i.prospect_id WHERE ${w}`, ...a),
+      reponses: n(`SELECT COUNT(*) n FROM prospects p WHERE ${w} AND p.replied_at IS NOT NULL`, ...a),
+      inscriptions: n(`SELECT COUNT(*) n FROM tenants t WHERE ${REAL} AND t.country=?`, cc),
+      abonnes: n(`SELECT COUNT(*) n FROM tenants t WHERE ${REAL} AND t.country=? AND t.status='active'`, cc),
+      chiffreAffairesMois: r2(ca), beneficeNetMois: r2(ca * (1 - 0.213) - frais) };
+  }
+  return out;
 }

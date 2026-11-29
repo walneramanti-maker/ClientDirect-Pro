@@ -54,14 +54,27 @@ function eligibleSql({ channel, depts = [], tpls = [], minScore = 0, minPotentia
 }
 export function countEligible(db, f) { const q = eligibleSql(f); return db.one(`SELECT COUNT(*) n FROM prospects p WHERE ${q.where}`, ...q.args).n; }
 
-export function createCampaign(db, { name, channel, depts = [], tpls = [], minScore = 0, minPotential = 0, size = 500 }, now = Date.now()) {
+export const OUTREMER = ['971', '972', '973', '974', '976'];
+/**
+ * Sélection équilibrée : moitié Outre-mer, moitié métropole quand il y a assez de prospects qualifiés (sinon l'autre moitié
+ * complète), et métiers alternés (restaurants, coiffeurs, garages, artisans, beauté, commerces…) pour ne pas viser un seul secteur.
+ */
+export function balanced(rows, size) {
+  const byTrade = (list) => { const g = new Map(); for (const p of list) { const k = p.activity || p.tpl; if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
+    const out = []; const qs = [...g.values()]; while (qs.some((x) => x.length)) for (const x of qs) if (x.length) out.push(x.shift()); return out; };
+  const dom = byTrade(rows.filter((p) => OUTREMER.includes(p.dept))); const met = byTrade(rows.filter((p) => !OUTREMER.includes(p.dept)));
+  const half = Math.ceil(size / 2); const d = dom.slice(0, half); const m = met.slice(0, size - d.length); const d2 = d.length + m.length < size ? dom.slice(d.length, d.length + size - d.length - m.length) : [];
+  return [...d, ...d2, ...m];
+}
+export function createCampaign(db, { name, channel, depts = [], tpls = [], minScore = 0, minPotential = 0, size = 500, balance = false }, now = Date.now()) {
   if (!CHANNELS[channel]) throw new Error('Canal inconnu');
   size = Math.max(1, Math.min(MAX_CAMPAIGN, Math.floor(Number(size) || 0)));
   const q = eligibleSql({ channel, depts, tpls, minScore, minPotential });
   // Jamais deux fois la même adresse : ni dans cette campagne, ni déjà présente dans une autre campagne en cours ou passée
   const used = new Set(db.all("SELECT LOWER(i.to_addr) a FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status!='canceled' AND c.channel='email' AND i.to_addr IS NOT NULL").map((r) => r.a));
-  const rows = db.all(`SELECT p.* FROM prospects p WHERE ${q.where} ORDER BY p.potential DESC, p.score DESC, p.id LIMIT ?`, ...q.args, size * 2).filter((p) => !isSuppressed(db, p))
-    .filter((p) => { if (channel !== 'email') return true; const k = String(p.email || '').toLowerCase(); if (!k || used.has(k)) return false; used.add(k); return true; }).slice(0, size);
+  const rows0 = db.all(`SELECT p.* FROM prospects p WHERE ${q.where} ORDER BY p.potential DESC, p.score DESC, p.id LIMIT ?`, ...q.args, balance ? 5000 : size * 2).filter((p) => !isSuppressed(db, p))
+    .filter((p) => { if (channel !== 'email') return true; const k = String(p.email || '').toLowerCase(); if (!k || used.has(k)) return false; used.add(k); return true; });
+  const rows = balance ? balanced(rows0, size) : rows0.slice(0, size);
   if (!rows.length) throw new Error('Aucune entreprise ne correspond à ces critères (coordonnées requises pour ce canal).');
   let id;
   db.tx(() => {
@@ -180,14 +193,14 @@ export function prepareDrafts(db, now = Date.now()) {
   // Une entreprise n'est que dans une campagne à la fois : l'e-mail d'abord (envoi et relances automatiques),
   // les appels pour les entreprises de potentiel A joignables seulement par téléphone
   const plans = [
-    { channel: 'email', minPotential: 50, size: 500, label: 'e-mails, potentiel A et B' },
+    { channel: 'email', minPotential: 50, size: 30, balance: true, label: 'e-mails, métropole et Outre-mer' },
     { channel: 'appel', minPotential: 75, size: 300, label: 'appels, potentiel A' }
   ];
   const out = {};
   db.run("UPDATE campaigns SET status='canceled' WHERE status='draft' AND name LIKE ?", `${AUTO_PREFIX}%`);
   for (const p of plans) {
     try {
-      const id = createCampaign(db, { name: `${AUTO_PREFIX} : ${p.label} (${new Date(now).toISOString().slice(0, 10)})`, channel: p.channel, minPotential: p.minPotential, size: p.size }, now);
+      const id = createCampaign(db, { name: `${AUTO_PREFIX} : ${p.label} (${new Date(now).toISOString().slice(0, 10)})`, channel: p.channel, minPotential: p.minPotential, size: p.size, balance: p.balance }, now);
       out[p.channel] = { brouillon: id, entreprises: db.one('SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=?', id).n };
     } catch (e) { out[p.channel] = { aucune: e.message }; }
   }

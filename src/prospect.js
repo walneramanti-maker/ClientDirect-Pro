@@ -261,7 +261,7 @@ export async function runNationalCampaign(db, { quota = prospectDaily(db), pause
   // Nouvelles activités : un tiers des recherches en plus, sans toucher à la progression de la campagne principale
   if (!r.stopped && config.prospectExtension && limitCalls >= 3) { try { r.extension = await runExtensionCampaign(db, { calls: Math.max(1, Math.floor(limitCalls / 3)), pause, now }); } catch (e) { r.extension = { error: e.message }; } }
   // Outre-mer prioritaire (Guyane, Martinique, Guadeloupe, La Réunion) : un tiers des recherches en plus, file dédiée
-  if (!r.stopped && limitCalls >= 3) { try { r.outremer = await runDomCampaign(db, { calls: Math.max(1, Math.floor(limitCalls / 3)), pause, now }); } catch (e) { r.outremer = { error: e.message }; } }
+  if (!r.stopped && limitCalls >= 3) { try { r.outremer = await runDomCampaign(db, { calls: Math.max(1, Math.floor(limitCalls / 2)), pause, now }); } catch (e) { r.outremer = { error: e.message }; } }
   refreshPotentials(db);
   return { ...r, cursor, coverage: Math.min(1, cursor / U) };
 }
@@ -281,7 +281,7 @@ export async function runExtensionCampaign(db, { calls = 5, pause = config.prosp
   return { ...r, cursor, units: U };
 }
 /** Outre-mer : tous les métiers historiques et toutes les nouvelles activités, département par département, page après page. */
-export const DOM_DEPTS = ['973', '972', '971', '974'];
+export const DOM_DEPTS = ['973', '972', '971', '974', '976'];
 export const DOM_UNITS = [...TPLS.map((tpl) => ({ tpl, naf: null, activity: null })), ...EXT_TARGETS.map((x) => ({ tpl: x.base, naf: x.naf, activity: x.activity }))]
   .flatMap((u, k) => DOM_DEPTS.map((d, i) => ({ d, ...u, k: (k + i) })));
 export async function runDomCampaign(db, { calls = 5, pause = config.prospectPauseMs, now = Date.now() } = {}) {

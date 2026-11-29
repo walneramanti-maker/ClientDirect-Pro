@@ -142,7 +142,7 @@ export async function verifyInSirene(place, { postal, city, tpl }) {
 export async function osmPass(db, { maxGroups = 25, now = Date.now(), pause = config.prospectPauseMs } = {}) {
   const r = { groups: 0, found: 0, stopped: '' };
   if (!config.osmEnrich) { r.stopped = 'désactivé'; return r; }
-  const groups = db.all(`SELECT postal, MIN(city) city FROM prospects p WHERE status='new' AND enriched_at IS NULL AND osm_checked_at IS NULL AND postal!='' GROUP BY postal ORDER BY (SELECT COUNT(*) FROM prospects q WHERE q.dept=MIN(p.dept) AND q.osm_checked_at IS NOT NULL) ASC, MAX(score) DESC, COUNT(*) DESC LIMIT ?`, maxGroups);
+  const groups = db.all(`SELECT postal, MIN(city) city FROM prospects p WHERE status='new' AND enriched_at IS NULL AND osm_checked_at IS NULL AND postal!='' GROUP BY postal ORDER BY (MIN(p.dept) IN ('971','972','973','974','976')) DESC, (SELECT COUNT(*) FROM prospects q WHERE q.dept=MIN(p.dept) AND q.osm_checked_at IS NOT NULL) ASC, MAX(score) DESC, COUNT(*) DESC LIMIT ?`, maxGroups);
   for (const g of groups) {
     let places = [];
     try { places = await osmPlaces(g.postal, g.city); r.groups++; }
@@ -203,7 +203,7 @@ export async function enrichBatch(db, { maxSearches = 20, now = Date.now(), emai
     db.run("UPDATE prospects SET email=COALESCE(email,?), site_checked_at=COALESCE(site_checked_at,?) WHERE id=?", e, now, p.id);
   }
   // Répartition nationale : d'abord les départements les moins couverts, pour ne pas privilégier un territoire
-  const groups = db.all(`SELECT tpl, COALESCE(activity,'') activity, postal, MIN(city) city, MIN(dept) dept, COUNT(*) n FROM prospects p WHERE status='new' AND enriched_at IS NULL AND postal!='' GROUP BY tpl, COALESCE(activity,''), postal ORDER BY (SELECT COUNT(*) FROM prospects q WHERE q.dept=MIN(p.dept) AND q.enriched_at IS NOT NULL) ASC, MAX(score) DESC, n DESC LIMIT ?`, maxSearches);
+  const groups = db.all(`SELECT tpl, COALESCE(activity,'') activity, postal, MIN(city) city, MIN(dept) dept, COUNT(*) n FROM prospects p WHERE status='new' AND enriched_at IS NULL AND postal!='' GROUP BY tpl, COALESCE(activity,''), postal ORDER BY (MIN(dept) IN ('971','972','973','974','976')) DESC, (SELECT COUNT(*) FROM prospects q WHERE q.dept=MIN(p.dept) AND q.enriched_at IS NOT NULL) ASC, MAX(score) DESC, n DESC LIMIT ?`, maxSearches);
   for (const g of groups) {
     if (creditsUsed(db, now) + 10 > cap) { r.stopped = cap < enrichCap(db) ? 'quota du jour atteint (crédits répartis sur le mois)' : 'plafond mensuel atteint'; break; }
     const pending = db.all("SELECT * FROM prospects WHERE status='new' AND enriched_at IS NULL AND tpl=? AND COALESCE(activity,'')=? AND postal=?", g.tpl, g.activity, g.postal);
@@ -273,7 +273,7 @@ export async function freeEmailPass(db, { max = 30, now = Date.now() } = {}) {
   const r = { checked: 0, found: 0, sansReponse: 0, erreurs: {} };
   // Version 2 : les visites qui avaient échoué faute de réseau sont oubliées une fois, pour être refaites
   if (!db.one("SELECT 1 FROM meta WHERE k='free_email_v2'")) { db.run("DELETE FROM meta WHERE k LIKE 'free_email_%'"); db.run("INSERT OR IGNORE INTO meta(k,v) VALUES('free_email_v2','1')"); }
-  const rows = db.all("SELECT id, website FROM prospects WHERE website IS NOT NULL AND website!='' AND (email IS NULL OR email='') AND status NOT IN ('optout') AND id NOT IN (SELECT CAST(substr(k, 12) AS INTEGER) FROM meta WHERE k LIKE 'free_email_%') ORDER BY potential DESC LIMIT ?", max);
+  const rows = db.all("SELECT id, website FROM prospects WHERE website IS NOT NULL AND website!='' AND (email IS NULL OR email='') AND status NOT IN ('optout') AND id NOT IN (SELECT CAST(substr(k, 12) AS INTEGER) FROM meta WHERE k LIKE 'free_email_%') ORDER BY (dept IN ('971','972','973','974','976')) DESC, potential DESC LIMIT ?", max);
   for (const p of rows) {
     r.checked++;
     let url; try { url = new URL(/^https?:\/\//i.test(p.website) ? p.website : `https://${p.website}`); } catch { db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `free_email_${p.id}`, String(now)); continue; }

@@ -112,3 +112,15 @@ test('campagne n° 2 : validée une seule fois, L’Antre Ducale écartée, text
   assert.equal(await approveCampaign2(db, () => {}), null, 'une seule fois');
   assert.match(db.one("SELECT message FROM campaign_items WHERE campaign_id=? AND status='ready' LIMIT 1", c2).message, /Mes recherches ne m’ont pas permis d’identifier un site Internet/);
 });
+
+test('campagnes : moitié Outre-mer, moitié métropole, métiers variés ; bilan par territoire', async () => {
+  const { territoryReport } = await import('../src/daily.js');
+  seed(10, { dept: '973', tpl: 'garage' }); seed(10, { dept: '972', tpl: 'coiffeur' }); seed(20, { dept: '31', tpl: 'restaurant' }); seed(20, { dept: '31', tpl: 'beaute' });
+  const rows = C.balanced(db.all("SELECT * FROM prospects WHERE dept IN ('973','972','31')"), 20);
+  assert.equal(rows.length, 20);
+  assert.equal(rows.filter((p) => C.OUTREMER.includes(p.dept)).length, 10, '50 % Outre-mer');
+  assert.ok(new Set(rows.filter((p) => p.dept === '31').map((p) => p.tpl)).size === 2, 'métiers alternés en métropole');
+  const few = C.balanced([...db.all("SELECT * FROM prospects WHERE dept='973' LIMIT 2"), ...db.all("SELECT * FROM prospects WHERE dept='31'")], 10);
+  assert.equal(few.length, 10, 'la métropole complète quand l’Outre-mer manque de prospects');
+  const t = territoryReport(db); assert.ok(t.guyane.prospects >= 10 && t.martinique.prospects >= 10 && t.metropole.prospects >= 40); assert.ok('beneficeNetMois' in t.mayotte);
+});
