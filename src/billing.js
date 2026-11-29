@@ -118,8 +118,9 @@ export async function portalConfig() {
 /** Espace client Stripe : changer de carte, mettre à jour ses coordonnées, télécharger les factures (pas de résiliation en un clic). */
 export async function createPortal(t) {
   if (!t.stripe_customer) throw new Error('Aucun abonnement');
-  const configuration = await portalConfig().catch(() => null);
-  return (await stripe('billing_portal/sessions', { customer: t.stripe_customer, return_url: `${config.baseUrl}/pro/abonnement`, ...(configuration ? { configuration } : {}) })).url;
+  // Sans la configuration dédiée, pas de portail (la configuration par défaut permettrait une résiliation contraire aux CGV)
+  const configuration = await portalConfig();
+  return (await stripe('billing_portal/sessions', { customer: t.stripe_customer, return_url: `${config.baseUrl}/pro/abonnement`, configuration })).url;
 }
 /** Ajoute n mois à une date (même jour du mois, borné au dernier jour du mois). */
 export function addMonths(ms, n) { const d = new Date(ms); const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return d.getTime(); }
