@@ -15,3 +15,9 @@
 - Stripe : respecter l'engagement de 12 mois des CGV (résiliation par « Demander la résiliation », date d'effet calculée, jamais de rupture anticipée automatique).
 - Transparence des prix : tarif mensuel HT, frais de mise en service et engagement de 12 mois visibles avant tout paiement.
 - Rapports : chiffres vérifiés uniquement (visiteurs humains, prospects contactés, réponses, inscriptions, essais, abonnés, chiffre d'affaires, dépenses, bénéfice net), en excluant robots et contrôles internes.
+
+# Mode exploitation (décision du propriétaire du 29/11/2026)
+
+- La phase de développement est terminée. Plus d'améliorations techniques non indispensables, de nouveaux tests répétitifs ni de modifications permanentes.
+- Priorités uniquement : prospection, acquisition, conversion des essais en abonnements, surveillance du site, correction des vrais dysfonctionnements (correction minimale, tests verts, déploiement, vérification en ligne).
+- Un seul rapport par jour : le bilan quotidien programmé (7 h 37, heure de Cayenne). Ne solliciter le propriétaire qu'en cas de problème majeur ou de décision indispensable, en regroupant les validations.
