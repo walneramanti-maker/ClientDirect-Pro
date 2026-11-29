@@ -700,5 +700,17 @@
  "Votre essai à mi-parcours : {t}": "Your trial is halfway through: {t}",
  "Votre site {t} est en ligne depuis une semaine ; il a reçu {n} demande(s) de vos clients.": "Your website {t} has been live for a week; it has received {n} customer request(s).",
  "Pour le garder en ligne après l’essai, choisissez votre formule (dès 79 € HT/mois) : {u}": "To keep it online after the trial, choose your plan (from €79/month excl. VAT): {u}",
- "Une question ou besoin d’aide pour les réglages ? Répondez simplement à cet e-mail.": "Any question or need help with the settings? Just reply to this email."
+ "Une question ou besoin d’aide pour les réglages ? Répondez simplement à cet e-mail.": "Any question or need help with the settings? Just reply to this email.",
+ "Résiliation enregistrée : elle prendra effet le {d}. Une confirmation vous a été envoyée par e-mail.": "Cancellation recorded: it will take effect on {d}. A confirmation has been sent to you by email.",
+ "Gérer mon abonnement (carte, coordonnées, factures)": "Manage my subscription (card, details, invoices)",
+ "Demander la résiliation": "Request cancellation",
+ "Conformément aux CGV, l’abonnement est souscrit pour 12 mois à compter du premier paiement. Une résiliation demandée pendant cette période prend effet à son terme ; ensuite, elle prend effet à la fin du mois en cours. La date exacte vous est confirmée par e-mail.": "Under the terms of sale, the subscription runs for 12 months from the first payment. A cancellation requested during that period takes effect at its end; afterwards, it takes effect at the end of the current month. The exact date is confirmed to you by email.",
+ "Je confirme ma demande de résiliation": "I confirm my cancellation request",
+ "Depuis l’espace pro (« Demander la résiliation ») ou par écrit à l’adresse de contact. Pendant les 12 premiers mois, elle prend effet au terme de l’engagement ; ensuite, à la fin du mois en cours. Les données peuvent être téléchargées avant la suppression du compte.": "From the pro dashboard (“Request cancellation”) or in writing to the contact address. During the first 12 months it takes effect at the end of the commitment; afterwards, at the end of the current month. Data can be downloaded before the account is deleted.",
+ "Votre demande de résiliation est enregistrée": "Your cancellation request has been recorded",
+ "Nous avons bien enregistré la demande de résiliation de l’abonnement de {t}.": "We have recorded the cancellation request for the {t} subscription.",
+ "Conformément aux CGV (engagement de 12 mois), elle prendra effet le {d}, au terme de la période d’engagement. Votre site reste en ligne et les mensualités restent dues jusqu’à cette date.": "Under the terms of sale (12-month commitment), it will take effect on {d}, at the end of the commitment period. Your website stays online and monthly payments remain due until that date.",
+ "Elle prendra effet le {d}, à la fin de la période en cours. Votre site reste en ligne jusqu’à cette date.": "It will take effect on {d}, at the end of the current period. Your website stays online until that date.",
+ "Pensez à télécharger vos données depuis votre espace avant cette date.": "Remember to download your data from your dashboard before that date.",
+ "Rien à payer pendant l’essai. Ensuite, seulement si vous choisissez une formule : mise en service unique ({l} HT) et engagement de 12 mois.": "Nothing to pay during the trial. Then, only if you choose a plan: one-time setup fee ({l} excl. VAT) and a 12-month commitment."
 }

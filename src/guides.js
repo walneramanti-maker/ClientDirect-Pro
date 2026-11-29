@@ -115,4 +115,40 @@ export const GUIDES = {
 <h2>Essayer sans risque</h2>
 <p>ClientDirect Pro crée le site de votre salon en quelques minutes, avec la réservation en ligne (formule Pro). Essai <b>gratuit pendant 14 jours, sans carte bancaire</b>.</p>`
   }
+  ,
+  'prix-creation-site-internet-guyane': {
+    titre: 'Prix d’un site internet en Guyane : combien prévoir pour une petite entreprise ?',
+    desc: 'Artisans et commerçants de Guyane : ce que coûte un site internet professionnel, les frais à anticiper et comment comparer les offres.',
+    corps: `
+<p>À Cayenne, Kourou, Matoury ou Saint-Laurent-du-Maroni, de plus en plus de clients cherchent un garage, un restaurant ou un salon depuis leur téléphone. Avoir un site à son nom devient indispensable, mais les prix annoncés varient beaucoup.</p>
+<h2>Les trois façons d’obtenir un site</h2>
+<ul><li><b>Une agence ou un indépendant</b> : un site sur mesure, souvent facturé de plusieurs centaines à plusieurs milliers d’euros, auxquels s’ajoutent l’hébergement, le nom de domaine et les mises à jour.</li>
+<li><b>Un outil à faire soi-même</b> : un abonnement modeste, mais il faut du temps pour construire le site, et la prise de rendez-vous ou les devis sont souvent en option.</li>
+<li><b>Un service clé en main pour les indépendants</b> : un abonnement mensuel qui comprend le site, l’hébergement, la prise de rendez-vous, les demandes de devis et les mises à jour.</li></ul>
+<h2>Les frais à vérifier avant de choisir</h2>
+<ul><li>les frais de mise en service, payés une seule fois ;</li>
+<li>la durée d’engagement ;</li>
+<li>ce qui est inclus : rendez-vous en ligne, devis, WhatsApp, rappels aux clients ;</li>
+<li>la TVA : elle n’est pas applicable en Guyane, les prix hors taxes sont donc les prix payés.</li></ul>
+<h2>Les réglages propres à la Guyane</h2>
+<p>Un site pensé pour la Guyane affiche l’indicatif +594, l’heure de Guyane et les communes que vous desservez. Vos clients vous joignent en un geste sur WhatsApp, le moyen de contact le plus utilisé localement.</p>
+<h2>Exemple de prix transparent</h2>
+<p>Avec ClientDirect Pro, une entreprise guyanaise, les formules commencent à 79 € HT par mois, avec des frais de mise en service payés une fois et un engagement de 12 mois. Avant tout paiement, l’essai est <b>gratuit pendant 14 jours, sans carte bancaire</b> : vous voyez votre site en ligne avant de décider.</p>`
+  },
+  'site-internet-whatsapp-commercant': {
+    titre: 'WhatsApp et site internet : recevoir les demandes de vos clients sans les manquer',
+    desc: 'Commerçants et artisans d’Outre-mer et de métropole : relier votre site à WhatsApp pour répondre plus vite et ne plus perdre de clients.',
+    corps: `
+<p>En Guyane, aux Antilles, à La Réunion et à Mayotte, WhatsApp est souvent le premier réflexe pour contacter un professionnel. Un client qui ne trouve pas comment vous écrire en un geste se tourne vers le suivant.</p>
+<h2>Un bouton WhatsApp sur votre site</h2>
+<p>Le bouton ouvre directement une conversation avec votre numéro professionnel, avec un premier message déjà commencé à votre nom (« Bonjour [nom de votre entreprise], »). Vous répondez depuis votre téléphone, comme d’habitude.</p>
+<h2>WhatsApp ne remplace pas la prise de rendez-vous</h2>
+<p>Les messages arrivent à toute heure et se perdent vite dans les conversations. La prise de rendez-vous en ligne laisse le client choisir lui-même un créneau libre, et la demande de devis récupère toutes les informations utiles. WhatsApp sert alors aux questions rapides.</p>
+<h2>Bonnes pratiques</h2>
+<ul><li>utilisez un numéro professionnel, distinct de votre numéro personnel si possible ;</li>
+<li>indiquez vos horaires de réponse ;</li>
+<li>mettez le lien de votre site dans votre statut WhatsApp et sur votre fiche Google.</li></ul>
+<h2>Essayer avec votre entreprise</h2>
+<p>ClientDirect Pro crée votre site avec le bouton WhatsApp, la prise de rendez-vous et les demandes de devis. Essai <b>gratuit pendant 14 jours, sans carte bancaire</b>.</p>`
+  }
 };

@@ -22,7 +22,7 @@ import { createTenant, loadTenant, siteState, updateSettings, userTenants } from
 import { freeSlots, openDays, book, createQuote, setAppointmentStatus, cancelByCustomer } from './booking.js';
 import { notifyAppointment, enqueue, emit, sampleEmails, renderEmail, esc, emailsSentToday } from './notify.js';
 import { answer, aiAvailable, ruleAnswer, aiCostEur, aiSpentEur } from './ai.js';
-import { billingConfigured, createCheckout, createPortal, verifyStripeSignature, handleStripeEvent, useDb, isTestKey } from './billing.js';
+import { billingConfigured, createCheckout, createPortal, requestCancellation, verifyStripeSignature, handleStripeEvent, useDb, isTestKey } from './billing.js';
 import { safeSearch, importProspects, prepareDemo, outreachMessage, demoTenantByToken, recordDemoView, prospectStats, PIPELINE, runNationalCampaign, campaignStatus, demoTokenFor, displayName } from './prospect.js';
 import { DEPARTEMENTS } from './france.js';
 import { enrichBatch, enrichStatus } from './enrich.js';
@@ -178,6 +178,7 @@ export function createApp(db) {
   });
   on('GET', '/guides', (c) => { setLang('fr'); c.lang = 'fr'; html(c.res, V.guidesIndex(GUIDES)); });
   on('GET', '/guides/:g', (c) => { const G = GUIDES[c.params.g]; if (!G) throw HttpError(404, 'Page introuvable'); setLang('fr'); c.lang = 'fr'; html(c.res, V.guidePage(c.params.g, G, GUIDES)); });
+  on('GET', '/tarifs', (c) => send(c.res, 301, '', { Location: '/#formules' }));
   on('GET', '/territoires/:t/:v', (c) => { const T = TERRITOIRES[c.params.t]; const v = T && T.code !== 'FR' && T.villes.find((x) => V.villeSlug(x) === c.params.v); if (!v) throw HttpError(404, 'Page introuvable'); setLang('fr'); c.lang = 'fr'; html(c.res, V.villePage(c.params.t, T, v, { cur: 'EUR' })); });
   on('GET', '/territoires/:t', (c) => { const T = TERRITOIRES[c.params.t]; if (!T) throw HttpError(404, 'Page introuvable'); setLang('fr'); c.lang = 'fr'; html(c.res, V.territoirePage(c.params.t, T, { cur: 'EUR' })); });
   on('GET', '/indexnow-:k', (c) => { const k = indexNowKey(db); if (c.params.k !== `${k}.txt`) throw HttpError(404, 'Page introuvable'); send(c.res, 200, k, { 'Content-Type': 'text/plain; charset=utf-8' }); });
@@ -525,7 +526,8 @@ export function createApp(db) {
   on('GET', '/pro/abonnement', (c) => {
     requirePro(c); const q = c.url.searchParams;
     const msg = q.get('ok') ? 'Paiement reçu. Votre abonnement s’active dès la confirmation de Stripe (quelques secondes).' : q.get('annule') ? 'Paiement annulé, rien n’a été débité.' : '';
-    html(c.res, V.proBilling(c.tenant, c.user, csrfToken(c), { configured: billingConfigured(), open: billingOpen(c.tenant.country), msg: tr(msg), invoices: db.all('SELECT * FROM invoices WHERE tenant_id=? ORDER BY id DESC LIMIT 24', c.tenant.id) }));
+    const rd = q.get('resiliation'); const msg2 = rd && /^[\d/]{8,10}$/.test(rd) ? tr('Résiliation enregistrée : elle prendra effet le {d}. Une confirmation vous a été envoyée par e-mail.', { d: rd }) : '';
+    html(c.res, V.proBilling(c.tenant, c.user, csrfToken(c), { configured: billingConfigured(), open: billingOpen(c.tenant.country), msg: msg2 || tr(msg), invoices: db.all('SELECT * FROM invoices WHERE tenant_id=? ORDER BY id DESC LIMIT 24', c.tenant.id) }));
   });
   on('POST', '/pro/abonnement/checkout', async (c) => {
     requirePro(c); checkCsrf(c);
@@ -542,6 +544,18 @@ export function createApp(db) {
     audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'cgv.acceptees', detail: `CGV du 25 novembre 2026, formule ${c.form.plan}, engagement 12 mois`, ip: c.ip });
     audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'checkout', detail: c.form.plan, ip: c.ip });
     redirect(c.res, url);
+  });
+  // Demande de résiliation : date d'effet calculée selon les CGV et programmée chez Stripe ; confirmation écrite au client et à l'administrateur
+  on('POST', '/pro/abonnement/resiliation', async (c) => {
+    requirePro(c); checkCsrf(c);
+    if (!c.tenant.stripe_sub || !['active', 'past_due'].includes(c.tenant.status)) return redirect(c.res, '/pro/abonnement');
+    if (c.form.confirm !== 'on') throw HttpError(400, 'Cochez la case de confirmation pour demander la résiliation.');
+    let r; try { r = await requestCancellation(c.tenant); } catch (e) { recordIncident(db, { kind: 'billing', severity: 'warning', message: `Résiliation impossible à programmer pour ${c.tenant.name} : ${String(e.message).slice(0, 120)}`, tenantId: c.tenant.id }); throw HttpError(503, 'La résiliation n’a pas pu être programmée. Votre demande est transmise : nous vous confirmons la date d’effet par e-mail.'); }
+    const d = new Date(r.effect).toLocaleDateString('fr-FR', { timeZone: 'UTC' });
+    audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'resiliation.demandee', detail: `effet le ${d}${r.during ? ' (fin de la période d’engagement de 12 mois)' : ' (fin du mois en cours)'}`, ip: c.ip });
+    enqueue(db, { tenantId: c.tenant.id, channel: 'email', to: c.user.email, template: 'cancel_confirm', payload: { lang: c.tenant.lang, tenant: c.tenant.name, date: d, during: r.during } });
+    if (config.adminEmail) enqueue(db, { channel: 'email', to: config.adminEmail, template: 'pro_new_request', payload: { kind: 'demande de résiliation', tenant: c.tenant.name, summary: `Effet le ${d}${r.during ? ' (terme de l’engagement de 12 mois)' : ' (fin du mois en cours)'} · ${c.user.email}`, dashUrl: `${config.baseUrl}/admin` } });
+    redirect(c.res, `/pro/abonnement?resiliation=${encodeURIComponent(d)}`);
   });
   on('POST', '/pro/abonnement/portail', async (c) => { requirePro(c); checkCsrf(c); if (!c.tenant.stripe_customer) return redirect(c.res, '/pro/abonnement'); redirect(c.res, await createPortal(c.tenant)); });
   const proTickets = (c) => db.all('SELECT * FROM tickets WHERE tenant_id=? ORDER BY id DESC LIMIT 20', c.tenant.id).map((tk) => ({ ...tk, messages: db.all('SELECT * FROM ticket_messages WHERE ticket_id=? ORDER BY id', tk.id) }));

@@ -527,6 +527,7 @@ export async function funnelLog(db, log = console.log) {
   const d = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
   const r = (a, b) => { const x = funnelReport(db, a, b); return { trafic: x.trafic, etapes: x.etapes, canaux: x.canaux, erreurs: x.erreursParChamp }; };
   log(`Entonnoir (humains seulement dans les étapes) : ${JSON.stringify({ aujourdhui: r(d(0), d(0)), septJours: r(d(6), d(0)) })}`);
+  try { const { commercialReport } = await import('./daily.js'); const c = commercialReport(db, Date.now()); log(`Tableau de bord commercial : ${JSON.stringify({ essentiel: c.essentiel, prospection: c.prospection, clients: c.clients, argent: c.argent, parTerritoire: c.parTerritoire })}`); } catch (e) { log('Tableau de bord commercial : ' + e.message); }
 }
 
 /** Contrôle des doublons et des envois prévus, toutes campagnes e-mail non annulées confondues (lecture seule). */

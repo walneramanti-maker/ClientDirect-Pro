@@ -101,10 +101,42 @@ export async function createCheckout(t, userEmail, plan, { setupPaid = false } =
   });
   return s.url;
 }
-/** Espace client Stripe : changer de carte, de formule, télécharger les factures, résilier. */
+/**
+ * Configuration de l'espace client Stripe propre à ClientDirect Pro : carte, coordonnées et factures, SANS résiliation en un
+ * clic (l'engagement de 12 mois des CGV doit être respecté ; la résiliation passe par requestCancellation). Créée une fois.
+ */
+export async function portalConfig() {
+  const known = meta('stripe_portal_config'); if (known) return known;
+  const c = await stripe('billing_portal/configurations', {
+    business_profile: { privacy_policy_url: `${config.baseUrl}/confidentialite`, terms_of_service_url: `${config.baseUrl}/cgv` },
+    features: { customer_update: { enabled: 'true', allowed_updates: { 0: 'name', 1: 'email', 2: 'address', 3: 'phone', 4: 'tax_id' } }, invoice_history: { enabled: 'true' }, payment_method_update: { enabled: 'true' }, subscription_cancel: { enabled: 'false' }, subscription_update: { enabled: 'false' } },
+    default_return_url: `${config.baseUrl}/pro/abonnement`, metadata: { cdp: 'portail-sans-resiliation' }
+  });
+  if (metaDb && c.id) setMeta(metaDb, 'stripe_portal_config', c.id);
+  return c.id;
+}
+/** Espace client Stripe : changer de carte, mettre à jour ses coordonnées, télécharger les factures (pas de résiliation en un clic). */
 export async function createPortal(t) {
   if (!t.stripe_customer) throw new Error('Aucun abonnement');
-  return (await stripe('billing_portal/sessions', { customer: t.stripe_customer, return_url: `${config.baseUrl}/pro/abonnement` })).url;
+  const configuration = await portalConfig().catch(() => null);
+  return (await stripe('billing_portal/sessions', { customer: t.stripe_customer, return_url: `${config.baseUrl}/pro/abonnement`, ...(configuration ? { configuration } : {}) })).url;
+}
+/** Ajoute n mois à une date (même jour du mois, borné au dernier jour du mois). */
+export function addMonths(ms, n) { const d = new Date(ms); const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return d.getTime(); }
+/**
+ * Résiliation conforme aux CGV (article 5) : pendant les 12 premiers mois, elle prend effet au terme de l'engagement ; ensuite,
+ * à la fin de la période mensuelle en cours. La date d'effet est programmée chez Stripe (aucune rupture anticipée possible).
+ */
+export async function requestCancellation(t, now = Date.now()) {
+  if (!t.stripe_sub) throw new Error('Aucun abonnement en cours');
+  const sub = await stripe(`subscriptions/${t.stripe_sub}`, null, 'GET');
+  const start = (sub.start_date || sub.created) * 1000; const engagementEnd = addMonths(start, 12);
+  const periodEnd = (sub.current_period_end || sub.items?.data?.[0]?.current_period_end || 0) * 1000;
+  const during = now < engagementEnd;
+  const effect = during ? engagementEnd : (periodEnd || addMonths(now, 1));
+  if (during) await stripe(`subscriptions/${t.stripe_sub}`, { cancel_at: Math.floor(effect / 1000), proration_behavior: 'none' });
+  else await stripe(`subscriptions/${t.stripe_sub}`, { cancel_at_period_end: 'true' });
+  return { effect, during, engagementEnd };
 }
 
 /** Vérifie la signature Stripe-Signature (HMAC SHA-256, tolérance 5 min). */

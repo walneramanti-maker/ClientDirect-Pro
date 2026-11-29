@@ -29,7 +29,7 @@ export function cgvHtml() {
 <p>Le client peut essayer le service gratuitement pendant ${config.trialDays} jours, sans carte bancaire et sans engagement. Le contrat est conclu lorsque le client choisit une formule et effectue le premier paiement depuis son espace professionnel ; il reçoit alors une confirmation et une facture par e-mail.</p>
 
 <h2>5. Durée, engagement et résiliation</h2>
-<p>L'abonnement est souscrit pour une durée initiale de 12 mois à compter du premier paiement. À l'issue de cette période, il se poursuit de mois en mois et peut être résilié à tout moment, avec effet à la fin du mois en cours. La résiliation se fait depuis l'espace professionnel (« Gérer mon abonnement ») ou par écrit à l'adresse de contact. Une résiliation demandée pendant la période initiale prend effet au terme de celle-ci ; les mensualités restant dues jusqu'à ce terme restent exigibles, sauf manquement grave du vendeur.</p>
+<p>L'abonnement est souscrit pour une durée initiale de 12 mois à compter du premier paiement. À l'issue de cette période, il se poursuit de mois en mois et peut être résilié à tout moment, avec effet à la fin du mois en cours. La résiliation se fait depuis l'espace professionnel (« Demander la résiliation ») ou par écrit à l'adresse de contact ; sa date d'effet est confirmée par e-mail. Une résiliation demandée pendant la période initiale prend effet au terme de celle-ci ; les mensualités restant dues jusqu'à ce terme restent exigibles, sauf manquement grave du vendeur.</p>
 <p>Le passage à une formule supérieure est possible à tout moment ; le passage à une formule inférieure prend effet à la fin de la période d'engagement en cours.</p>
 
 <h2>6. Paiement</h2>
