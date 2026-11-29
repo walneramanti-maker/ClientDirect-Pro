@@ -141,7 +141,7 @@ export async function runJobs(db, now = Date.now()) {
     // … ou une fois après l'arrivée de la vérification des adresses (brouillons refaits avec les adresses fiables seulement)
     || (!db.one("SELECT 1 FROM meta WHERE k='drafts_v5'") && (db.run("INSERT OR IGNORE INTO meta(k,v) VALUES('drafts_v5','1')"), true))
     // … et une fois pour la nouvelle sélection équilibrée (moitié Outre-mer, moitié métropole, métiers variés)
-    || (!db.one("SELECT 1 FROM meta WHERE k='drafts_v7'") && (db.run("INSERT OR IGNORE INTO meta(k,v) VALUES('drafts_v7','1')"), true));
+    || (!db.one("SELECT 1 FROM meta WHERE k='drafts_v8'") && (db.run("INSERT OR IGNORE INTO meta(k,v) VALUES('drafts_v8','1')"), true));
   if (staleDraft || now - lastRun(db, 'job.drafts') > 20 * 36e5) { const { prepareDrafts } = await import('./campaigns.js'); r.drafts = prepareDrafts(db, now); mark(db, 'job.drafts', now); console.log('Campagnes préparées (brouillons, rien n’est envoyé) :', JSON.stringify(r.drafts)); try { const { campaignPreview } = await import('./bootops.js'); campaignPreview(db); } catch { /* aperçu facultatif */ } }
   // 14. Campagnes e-mail validées : un envoi espacé par passage, seulement si l'envoi a été autorisé (CAMPAIGN_SENDING=on)
   // 14 a. Réponses aux campagnes (boîte contact@, lecture seule), toutes les 10 minutes : STOP, refus, rebonds, relances arrêtées

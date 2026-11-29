@@ -319,7 +319,7 @@ export function siteMatches(html, p) {
   const h = plain(html); const city = plain(p.city).replace(/[^a-z0-9]+/g, ' ').trim();
   return (!!p.postal && h.includes(p.postal)) || (city.length >= 4 && h.replace(/[^a-z0-9]+/g, ' ').includes(city));
 }
-export async function guessSitePass(db, { max = 25, now = Date.now(), fetchPage = fetchPublic } = {}) {
+export async function guessSitePass(db, { max = 60, now = Date.now(), fetchPage = fetchPublic } = {}) {
   const r = { checked: 0, found: 0 };
   const rows = db.all(`SELECT id, name, city, postal, dept FROM prospects WHERE (website IS NULL OR website='') AND (email IS NULL OR email='') AND status='new'
     AND id NOT IN (SELECT CAST(substr(k, 12) AS INTEGER) FROM meta WHERE k LIKE 'guess_site_%') ORDER BY (dept IN ('971','972','973','974','976')) DESC, potential DESC LIMIT ?`, max);
