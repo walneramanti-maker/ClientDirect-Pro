@@ -106,6 +106,8 @@ export function importProspects(db, list) {
 /** Nom commercial lisible : l'enseigne entre parenthèses plutôt que le nom de la personne (entreprise individuelle). */
 const LEGAL_FORMS = /^(SAS|SARL|SASU|EURL|SNC|SCB|SCI|SCM|SCP|SELARL|SELAS|EIRL|EI|SA|SCOP|SARLU)\s+/i;
 export function displayName(raw) {
+  // Parenthèses en trop : sigle final après une première parenthèse, ou parenthèse qui ne contient qu'une forme juridique
+  raw = String(raw || '').replace(/\s*\((?:[^()]*\b(?:SAS|SARL|EURL|SASU|SNC|SCI|SA)\b[^()]*)\)(?=\s*(?:\([A-Z0-9&.\-]{2,6}\))?\s*$)/i, '').trim();
   const m = /\(([^()]+)\)\s*$/.exec(raw || '');
   // « NOM (ENSEIGNE) » : l'enseigne est le nom connu des clients ; mais « NOM (SIGLE) » garde le nom complet, plus parlant
   const sigle = m && /^[A-Z0-9&.]{2,5}$/.test(m[1].trim());

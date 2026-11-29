@@ -11,6 +11,7 @@ import * as V from './views.js';
 import { TEMPLATES } from './templates.js';
 import { ACTIVITIES } from './activities.js';
 import { TERRITOIRES } from './territoires.js';
+import { GUIDES } from './guides.js';
 import { indexNowKey } from './indexnow.js';
 const BOOT_AT = Date.now();
 const dirCheck = { at: 0 };
@@ -175,6 +176,8 @@ export function createApp(db) {
     { const cur = countryOf(guessCountry(c)).cur; if (PRICES[cur]) tn.currency = cur; } // devise du pays du visiteur (affichage seulement)
     renderSite(c, tn, `/exemple/${c.params.tpl}`, 'example');
   });
+  on('GET', '/guides', (c) => { setLang('fr'); c.lang = 'fr'; html(c.res, V.guidesIndex(GUIDES)); });
+  on('GET', '/guides/:g', (c) => { const G = GUIDES[c.params.g]; if (!G) throw HttpError(404, 'Page introuvable'); setLang('fr'); c.lang = 'fr'; html(c.res, V.guidePage(c.params.g, G, GUIDES)); });
   on('GET', '/territoires/:t', (c) => { const T = TERRITOIRES[c.params.t]; if (!T) throw HttpError(404, 'Page introuvable'); setLang('fr'); c.lang = 'fr'; html(c.res, V.territoirePage(c.params.t, T, { cur: 'EUR' })); });
   on('GET', '/indexnow-:k', (c) => { const k = indexNowKey(db); if (c.params.k !== `${k}.txt`) throw HttpError(404, 'Page introuvable'); send(c.res, 200, k, { 'Content-Type': 'text/plain; charset=utf-8' }); });
   on('GET', '/favicon.svg', (c) => { if (!serveStatic(c.res, 'favicon.svg', c.req)) throw HttpError(404, 'Page introuvable'); });
@@ -185,7 +188,7 @@ export function createApp(db) {
     const own = publicTenants(db).filter((t) => !(t.custom_domain && t.domain_status === 'verified'));
     // lastmod = date de dernière mise en production (pas « aujourd'hui » à chaque passage du robot). Annuaire seulement s'il contient des sites.
     const B = config.baseUrl, R = BOOT_AT;
-    const entries = [{ loc: `${B}/`, lastmod: R }, { loc: `${B}/metiers`, lastmod: R }, { loc: `${B}/partenaires`, lastmod: R }, ...Object.keys(TERRITOIRES).map((k) => ({ loc: `${B}/territoires/${k}`, lastmod: R })), ...[...new Set([...Object.keys(TEMPLATES), ...Object.keys(ACTIVITIES)])].map((k) => ({ loc: `${B}/metiers/${k}`, lastmod: R }))];
+    const entries = [{ loc: `${B}/`, lastmod: R }, { loc: `${B}/metiers`, lastmod: R }, { loc: `${B}/partenaires`, lastmod: R }, ...Object.keys(TERRITOIRES).map((k) => ({ loc: `${B}/territoires/${k}`, lastmod: R })), { loc: `${B}/guides`, lastmod: R }, ...Object.keys(GUIDES).map((k) => ({ loc: `${B}/guides/${k}`, lastmod: R })), ...[...new Set([...Object.keys(TEMPLATES), ...Object.keys(ACTIVITIES)])].map((k) => ({ loc: `${B}/metiers/${k}`, lastmod: R }))];
     if (own.length) entries.push({ loc: `${B}/annuaire`, lastmod: Math.max(...own.map((t) => t.updated_at || t.created_at || 0)) || R });
     if (!config.rootDomain) for (const t of own) entries.push({ loc: `${config.baseUrl}/s/${t.slug}`, lastmod: t.updated_at || t.created_at });
     send(c.res, 200, sitemap(entries), { 'Content-Type': 'application/xml; charset=utf-8' });

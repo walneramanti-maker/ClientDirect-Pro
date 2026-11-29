@@ -88,3 +88,12 @@ test('e-mails publics : une page Facebook ne bloque pas la file (marquée vue, l
   const r2 = await freeEmailPass(db, { max: 1 }); assert.equal(r2.found, 1, 'le site suivant est bien lu au passage d’après');
   assert.equal(db.one("SELECT email FROM prospects WHERE siren='930000002'").email, 'salon@coiffure-site.fr');
 });
+
+test('guides pratiques : pages en ligne, dans le plan du site, appel à l’essai gratuit, aucune promesse d’assistant', async () => {
+  const c = app.client();
+  const idx = await c.get('/guides'); assert.equal(idx.status, 200);
+  const g = await c.get('/guides/prix-site-internet-artisan-commercant'); assert.equal(g.status, 200);
+  assert.match(g.text, /14 jours, sans carte bancaire/); assert.match(g.text, /rel="canonical"/); assert.doesNotMatch(g.text, /assistant 24/i);
+  assert.equal((await c.get('/guides/inexistant')).status, 404);
+  assert.match((await c.get('/sitemap.xml')).text, /\/guides\/recevoir-demandes-de-devis-en-ligne/);
+});

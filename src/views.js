@@ -37,7 +37,7 @@ const langSwitch = (path = '/') => `<span class="langs">${Object.keys(LANGS).map
 const DIR = { has: false };
 const TERRITOIRES_FOOT = { guyane: 'Guyane', guadeloupe: 'Guadeloupe', martinique: 'Martinique', reunion: 'La Réunion', mayotte: 'Mayotte', metropole: 'France' };
 export const setDirectoryHasSites = (v) => { DIR.has = !!v; };
-const FOOT = () => `<footer class="foot"><div class="wrap row"><span>ClientDirect Pro · ${t('Un service de {n}', { n: esc(config.legal.name) })}</span><span><a href="/exemples">${t('Exemples')}</a> · <a href="/metiers">${t('Métiers')}</a> · <a href="/partenaires">${t('Partenaires')}</a> · ${DIR.has ? `<a href="/annuaire">${t('Annuaire des sites')}</a> ·` : ''}${currentLang() === 'fr' ? `${Object.entries(TERRITOIRES_FOOT).map(([k, n]) => `<a href="/territoires/${k}">${n}</a>`).join(' · ')} ·` : ''} <a href="/cgu">${t('Conditions')}</a> · <a href="/cgv">${t('CGV')}</a> · <a href="/confidentialite">${t('Confidentialité')}</a> · <a href="/mentions-legales">${t('Mentions légales')}</a> · <a href="/connexion">${t('Espace pro')}</a></span></div></footer>`;
+const FOOT = () => `<footer class="foot"><div class="wrap row"><span>ClientDirect Pro · ${t('Un service de {n}', { n: esc(config.legal.name) })}</span><span><a href="/exemples">${t('Exemples')}</a> · <a href="/metiers">${t('Métiers')}</a> · <a href="/partenaires">${t('Partenaires')}</a> · ${currentLang() === 'fr' ? '<a href="/guides">Guides</a> · ' : ''}${DIR.has ? `<a href="/annuaire">${t('Annuaire des sites')}</a> ·` : ''}${currentLang() === 'fr' ? `${Object.entries(TERRITOIRES_FOOT).map(([k, n]) => `<a href="/territoires/${k}">${n}</a>`).join(' · ')} ·` : ''} <a href="/cgu">${t('Conditions')}</a> · <a href="/cgv">${t('CGV')}</a> · <a href="/confidentialite">${t('Confidentialité')}</a> · <a href="/mentions-legales">${t('Mentions légales')}</a> · <a href="/connexion">${t('Espace pro')}</a></span></div></footer>`;
 const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true" class="ic"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   no: '<svg viewBox="0 0 24 24" aria-hidden="true" class="ic no"><path d="M7 12h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>'
@@ -399,4 +399,24 @@ export function partnerTerms() {
     ['Éditeur', `${L.name}, ${L.owner}, SIRET ${L.siret}.`]
   ];
   return layout(t('Conditions du programme partenaires'), `<header class="mk"><div class="wrap row"><a class="logo" href="/">ClientDirect Pro</a></div></header><main class="band"><div class="wrap legal"><h1>${t('Conditions du programme partenaires')}</h1>${items.map(([h, p]) => `<h2>${t(h)}</h2><p>${t(p)}</p>`).join('')}</div></main>${FOOT()}`);
+}
+
+/** Guides pratiques (français) : contenu utile pour être trouvé sur Google et Bing, appel à l'essai gratuit en fin de page. */
+export function guidePage(slug, G, all) {
+  const B = config.baseUrl;
+  const ld = { '@context': 'https://schema.org', '@type': 'Article', headline: G.titre, description: G.desc, inLanguage: 'fr', author: { '@type': 'Organization', name: 'ClientDirect Pro' }, publisher: { '@type': 'Organization', name: 'ClientDirect Pro', url: B + '/' }, mainEntityOfPage: `${B}/guides/${slug}` };
+  const autres = Object.entries(all).filter(([k]) => k !== slug).map(([k, g]) => `<li><a href="/guides/${k}">${esc(g.titre)}</a></li>`).join('');
+  return layout(G.titre, `<header class="mk"><div class="wrap row"><a class="logo" href="/">ClientDirect Pro</a><nav><a class="btn blue sm" href="/inscription?utm_source=guide">Créer mon site</a></nav></div></header>
+  <main class="band legal guide"><div class="wrap"><p class="kicker" style="color:var(--muted)"><a href="/guides">Guides pratiques</a></p><h1>${esc(G.titre)}</h1>${G.corps}
+  <div class="card" style="margin:28px 0;padding:22px"><h2 style="margin-top:0">Essayez gratuitement pendant 14 jours</h2><p>Votre site professionnel prêt en quelques minutes, sans carte bancaire. Si le site ne vous convient pas, vous n'avez rien à faire.</p><p><a class="btn blue" href="/inscription?utm_source=guide">Créer mon site gratuitement</a> <a class="btn ghost" href="/exemples">Voir des exemples</a></p></div>
+  <h2>À lire aussi</h2><ul>${autres}</ul><p><a href="/metiers">Votre métier</a> · <a href="/territoires/guyane">Guyane</a> · <a href="/territoires/guadeloupe">Guadeloupe</a> · <a href="/territoires/martinique">Martinique</a> · <a href="/territoires/reunion">La Réunion</a> · <a href="/territoires/mayotte">Mayotte</a></p></div></main>${FOOT()}`,
+  { bodyClass: 'mkt', lang: 'fr', langs: false, head: `<meta name="description" content="${esc(G.desc)}"><link rel="canonical" href="${esc(B)}/guides/${slug}"><meta property="og:type" content="article"><meta property="og:title" content="${esc(G.titre)}"><meta property="og:description" content="${esc(G.desc)}"><meta property="og:url" content="${esc(B)}/guides/${slug}"><meta property="og:image" content="${esc(B)}/static/img/apercu-fr.jpg"><script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` });
+}
+export function guidesIndex(all) {
+  const B = config.baseUrl;
+  const items = Object.entries(all).map(([k, g]) => `<li style="margin:0 0 14px"><a href="/guides/${k}"><b>${esc(g.titre)}</b></a><br><span class="muted">${esc(g.desc)}</span></li>`).join('');
+  return layout('Guides pratiques pour artisans, commerçants et indépendants', `<header class="mk"><div class="wrap row"><a class="logo" href="/">ClientDirect Pro</a><nav><a class="btn blue sm" href="/inscription?utm_source=guide">Créer mon site</a></nav></div></header>
+  <main class="band legal"><div class="wrap"><h1>Guides pratiques pour artisans, commerçants et indépendants</h1><p class="muted">Des conseils concrets pour être trouvé en ligne et recevoir plus de demandes de clients.</p><ul style="list-style:none;padding:0">${items}</ul>
+  <p><a class="btn blue" href="/inscription?utm_source=guide">Essayer gratuitement 14 jours, sans carte bancaire</a></p></div></main>${FOOT()}`,
+  { bodyClass: 'mkt', lang: 'fr', langs: false, head: `<meta name="description" content="Guides pratiques pour artisans, commerçants et indépendants : prix d'un site, réservation en ligne, demandes de devis, Outre-mer."><link rel="canonical" href="${esc(B)}/guides">` });
 }
