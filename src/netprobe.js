@@ -17,7 +17,15 @@ export async function probeNetwork() {
   try {
     const res = await http.fetch('https://api.brevo.com/v3/account', { headers: { accept: 'application/json', ...(config.brevoKey ? { 'api-key': config.brevoKey } : {}) }, signal: AbortSignal.timeout(15000) });
     r.brevoApi = res.status === 200 ? 'joignable, clé valide' : res.status === 403 && config.brevoKey ? `clé refusée (403)${config.smtp?.host ? ' : e-mails envoyés par la messagerie professionnelle (repli)' : ' : AUCUN repli configuré'}` : res.status === 401 ? (config.brevoKey ? 'joignable, CLÉ REFUSÉE' : 'joignable (clé non encore configurée)') : `joignable, HTTP ${res.status}`;
-    if (res.status !== 200) { const b = await res.text().catch(() => ''); r.brevoReponse = b.replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, (ip) => ip).slice(0, 200); }
+    if (res.status !== 200) {
+      const b = await res.text().catch(() => ''); r.brevoReponse = b.slice(0, 200);
+      // Clé à droits limités (envoi seulement) : le compte n'est pas lisible, ce qui est normal. On vérifie le droit utile :
+      // la lecture des statistiques d'envoi transactionnel (aucun e-mail n'est envoyé).
+      if (/permission_denied|not authorized for resource/i.test(b)) {
+        const t = await http.fetch('https://api.brevo.com/v3/smtp/statistics/events?limit=1', { headers: { accept: 'application/json', 'api-key': config.brevoKey }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+        r.brevoApi = t?.status === 200 ? 'clé à droits limités, valide pour l’envoi transactionnel (lecture du compte non autorisée, normal)' : `clé à droits limités ; envoi transactionnel : HTTP ${t ? t.status : 'injoignable'}`;
+      }
+    }
   } catch (e) { r.brevoApi = `injoignable (${e.message})`; }
   // Adresse IP de sortie du serveur (à autoriser chez Brevo si la clé est refusée pour « adresse IP non reconnue »)
   try { r.ipSortie = (await (await http.fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(8000) })).json()).ip; } catch { r.ipSortie = 'inconnue'; }
