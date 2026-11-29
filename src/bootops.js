@@ -485,3 +485,58 @@ export async function acceslibreProbe(db, { fetch }, log = console.log) {
   log(`Sondage source Acceslibre (lecture seule) : ${JSON.stringify(out).slice(0, 3500)}`);
   return out;
 }
+
+/**
+ * MAILTESTER=<jeton> : test de délivrabilité INDÉPENDANT (mail-tester.com, gratuit). Une fois par jeton. Le serveur obtient une
+ * adresse de test, y envoie un vrai premier e-mail de campagne (liens personnels remplacés par des liens neutres) par le même
+ * serveur OVH que les campagnes, puis récupère la note /10, les règles anti-spam déclenchées et les listes noires.
+ */
+export async function mailTesterProbe(db, env = process.env, { send, buildMessage, config, fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }, log = console.log) {
+  const tok = String(env.MAILTESTER || '').trim(); if (!tok) return null;
+  if (db.one("SELECT v FROM meta WHERE k='mailtester'")?.v === tok) return { deja: tok };
+  db.run("INSERT INTO meta(k,v) VALUES('mailtester',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", tok);
+  const out = {};
+  try {
+    const home = await (await fetch('https://www.mail-tester.com/', { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(20000) })).text();
+    const addr = (home.match(/[a-z0-9-]+@srv\d*\.mail-tester\.com/i) || [])[0];
+    if (!addr) { log(`Test mail-tester ${tok} : adresse de test introuvable`); return { erreur: 'adresse introuvable' }; }
+    const id = addr.split('@')[0]; out.adresse = addr;
+    const it = db.one("SELECT i.subject, i.message FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status='draft' AND c.name LIKE 'Campagne n° %' AND i.status='ready' AND i.message!='' ORDER BY i.id LIMIT 1");
+    const text = String(it.message).replace(/https?:\/\/\S+\/demo\/[\w-]+/g, `${config.baseUrl}/exemples`).replace(/(https?:\/\/\S+\/stop\/)[\w-]+/g, '$1test');
+    const S = config.smtp; const msg = buildMessage({ from: S.from, fromName: S.fromName, to: addr, subject: it.subject, text, unsubscribeUrl: `${config.baseUrl}/stop/test` });
+    out.envoi = String(await send({ ...S, to: addr, data: msg })).slice(0, 60);
+    await wait(90000);
+    let j = null;
+    for (let i = 0; i < 4 && !j?.mark; i++) { try { j = await (await fetch(`https://www.mail-tester.com/${id}&format=json`, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(20000) })).json(); } catch { j = null; } if (!j?.mark) await wait(30000); }
+    if (!j) { out.erreur = 'résultat illisible'; }
+    else {
+      out.note = j.displayedMark || j.mark; out.titre = j.title;
+      const sa = j.spamAssassin || {}; out.spamAssassin = { score: sa.score, regles: Object.values(sa.rules || {}).filter((r) => Number(r.score) !== 0).map((r) => `${r.code} (${r.score})`).slice(0, 15) };
+      out.listesNoires = Object.entries(j.blacklists?.blacklists || {}).filter(([, v]) => v && v.status && v.status !== 'success').map(([k]) => k).slice(0, 10);
+      out.authentification = { spf: j.signature?.subtests?.spf?.status, dkim: j.signature?.subtests?.dkim?.status, dmarc: j.signature?.subtests?.dmarc?.status };
+      out.lien = `https://www.mail-tester.com/${id}`;
+    }
+  } catch (e) { out.erreur = String(e.message).slice(0, 160); }
+  log(`Test de délivrabilité indépendant mail-tester ${tok} : ${JSON.stringify(out).slice(0, 3000)}`);
+  return out;
+}
+
+/** Entonnoir du jour et de 7 jours au démarrage (visiteurs humains, robots, internes, étapes), pour un suivi sans attendre le bilan. */
+export async function funnelLog(db, log = console.log) {
+  const { funnelReport } = await import('./funnel.js');
+  const d = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const r = (a, b) => { const x = funnelReport(db, a, b); return { trafic: x.trafic, etapes: x.etapes, canaux: x.canaux, erreurs: x.erreursParChamp }; };
+  log(`Entonnoir (humains seulement dans les étapes) : ${JSON.stringify({ aujourdhui: r(d(0), d(0)), septJours: r(d(6), d(0)) })}`);
+}
+
+/** Contrôle des doublons et des envois prévus, toutes campagnes e-mail non annulées confondues (lecture seule). */
+export function campaignAudit(db, log = console.log) {
+  const camps = db.all(`SELECT c.id, c.name, c.status, SUM(i.status='ready') pretes, SUM(i.status='sent') envoyees, SUM(i.status='skipped') retirees
+    FROM campaigns c JOIN campaign_items i ON i.campaign_id=c.id WHERE c.channel='email' AND c.status!='canceled' AND (c.name LIKE 'Campagne n° %' OR c.status IN ('approved','sending','running')) GROUP BY c.id ORDER BY c.id`);
+  const live = "i.status IN ('ready','sent') AND c.channel='email' AND c.status!='canceled'";
+  const memeAdresse = db.all(`SELECT LOWER(i.to_addr) a, GROUP_CONCAT(c.id) camps, COUNT(*) n FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE ${live} AND i.to_addr IS NOT NULL GROUP BY LOWER(i.to_addr) HAVING n>1`);
+  const memeEntreprise = db.all(`SELECT i.prospect_id p, GROUP_CONCAT(c.id) camps, COUNT(*) n FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE ${live} GROUP BY i.prospect_id HAVING n>1`);
+  const memeDomaine = db.all(`SELECT LOWER(SUBSTR(i.to_addr, INSTR(i.to_addr,'@')+1)) d, COUNT(*) n FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE ${live} AND i.to_addr NOT LIKE '%@gmail.%' AND i.to_addr NOT LIKE '%@orange.fr' AND i.to_addr NOT LIKE '%@hotmail.%' AND i.to_addr NOT LIKE '%@outlook.%' AND i.to_addr NOT LIKE '%@yahoo.%' AND i.to_addr NOT LIKE '%@live.%' AND i.to_addr NOT LIKE '%@wanadoo.fr' AND i.to_addr NOT LIKE '%@free.fr' AND i.to_addr NOT LIKE '%@sfr.fr' GROUP BY d HAVING n>1`);
+  log(`Contrôle des campagnes : ${JSON.stringify({ campagnes: camps, doublonsAdresse: memeAdresse.length, doublonsEntreprise: memeEntreprise.length, memeDomaineProfessionnel: memeDomaine, detail: [...memeAdresse.slice(0, 5), ...memeEntreprise.slice(0, 5)] })}`);
+  return { adresse: memeAdresse.length, entreprise: memeEntreprise.length };
+}

@@ -42,6 +42,16 @@ export async function runJobs(db, now = Date.now()) {
     enqueue(db, { tenantId: t.id, channel: 'email', to: t.owner_email, template: 'trial_ending', payload: { lang: t.lang, tenant: t.name, trialEnd: new Date(t.trial_ends_at).toLocaleDateString(t.lang === 'fr' ? 'fr-FR' : 'en-US'), billingUrl: `${config.baseUrl}/pro/abonnement` } });
     r.trialNotices++;
   }
+  // 2 ter. Accompagnement pendant l'essai (une fois chacun) : réglages à J+2, bilan à mi-parcours à J+7. Comptes réels seulement.
+  { const real = "t.status='trial' AND t.example=0 AND COALESCE(t.internal,0)=0 AND COALESCE(t.source,'') NOT LIKE 'utm:controle%'";
+    for (const [tpl, days] of [['trial_tips', 2], ['trial_midway', 7]]) {
+      for (const t of db.all(`SELECT t.*, u.email owner_email FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE ${real} AND t.created_at BETWEEN ? AND ? AND t.trial_ends_at>?`, now - (days + 5) * 864e5, now - days * 864e5, now)) {
+        if (db.one('SELECT 1 FROM outbox WHERE tenant_id=? AND template=?', t.id, tpl)) continue;
+        const requests = db.one('SELECT (SELECT COUNT(*) FROM appointments WHERE tenant_id=?) + (SELECT COUNT(*) FROM quotes WHERE tenant_id=?) n', t.id, t.id).n;
+        enqueue(db, { tenantId: t.id, channel: 'email', to: t.owner_email, template: tpl, payload: { lang: t.lang, tenant: t.name, requests, siteUrl: `${config.baseUrl}/s/${t.slug}`, dashUrl: `${config.baseUrl}/pro`, billingUrl: `${config.baseUrl}/pro/abonnement` } });
+        r.trialNotices++;
+      }
+    } }
   // 2 bis. Essai terminé : prévenir une fois que le site est hors ligne, avec le lien pour le remettre en ligne (30 derniers jours seulement)
   for (const t of db.all("SELECT t.*, u.email owner_email FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.status='trial' AND t.example=0 AND COALESCE(t.internal,0)=0 AND COALESCE(t.source,'') NOT LIKE 'utm:controle%' AND t.trial_ends_at BETWEEN ? AND ?", now - 30 * 864e5, now)) {
     if (db.one("SELECT 1 FROM outbox WHERE tenant_id=? AND template='trial_ended'", t.id)) continue;

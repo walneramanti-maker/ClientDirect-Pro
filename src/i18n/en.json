@@ -690,5 +690,15 @@
  "Site professionnel, réservations et demandes de devis en ligne pour les artisans, commerçants et indépendants. Essai gratuit 14 jours, sans carte bancaire.": "Professional website, online bookings and quote requests for tradespeople, shops and freelancers. 14-day free trial, no credit card.",
  "Site professionnel pour {m}, prêt en quelques minutes : demandes de devis et messages à toute heure, rendez-vous en ligne. Essai gratuit 14 jours, sans carte bancaire.": "Professional website for {m}, ready in minutes: quote requests and messages at any time, online booking. 14-day free trial, no credit card.",
  "Essai gratuit 14 jours, sans carte bancaire.": "14-day free trial, no credit card.",
- "Ville, pays et téléphone (facultatif, modifiables plus tard)": "City, country and phone (optional, can be changed later)"
+ "Ville, pays et téléphone (facultatif, modifiables plus tard)": "City, country and phone (optional, can be changed later)",
+ "3 réglages pour recevoir vos premières demandes": "3 settings to start receiving requests",
+ "Votre site {t} est en ligne. Trois réglages font la différence pour recevoir vos premières demandes :": "Your website {t} is live. Three settings make the difference to receive your first requests:",
+ "Ajoutez votre numéro WhatsApp : vos clients vous écrivent en un geste.": "Add your WhatsApp number: your customers can message you in one tap.",
+ "Vérifiez vos prestations, vos prix et vos horaires.": "Check your services, prices and opening hours.",
+ "Partagez le lien de votre site sur votre fiche Google, votre page Facebook et votre statut WhatsApp : {u}": "Share your website link on your Google profile, your Facebook page and your WhatsApp status: {u}",
+ "Votre espace : {u}": "Your dashboard: {u}",
+ "Votre essai à mi-parcours : {t}": "Your trial is halfway through: {t}",
+ "Votre site {t} est en ligne depuis une semaine ; il a reçu {n} demande(s) de vos clients.": "Your website {t} has been live for a week; it has received {n} customer request(s).",
+ "Pour le garder en ligne après l’essai, choisissez votre formule (dès 79 € HT/mois) : {u}": "To keep it online after the trial, choose your plan (from €79/month excl. VAT): {u}",
+ "Une question ou besoin d’aide pour les réglages ? Répondez simplement à cet e-mail.": "Any question or need help with the settings? Just reply to this email."
 }
