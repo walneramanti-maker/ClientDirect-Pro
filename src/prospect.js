@@ -104,7 +104,7 @@ export function importProspects(db, list) {
 
 /** Prépare un site de démonstration au nom de l'entreprise prospectée (non publié). */
 /** Nom commercial lisible : l'enseigne entre parenthèses plutôt que le nom de la personne (entreprise individuelle). */
-const LEGAL_FORMS = /^(SAS|SARL|SASU|EURL|SNC|SCB|SCI|SCM|SCP|SELARL|SELAS|EIRL|EI|SA|SCOP|SARLU)\s+/i;
+const LEGAL_FORMS = /^(SAS|SARL|SASU|EURL|SNC|SCB|SCI|SCM|SCP|SELARL|SELAS|EIRL|EI|SA|SCOP|SARLU|S\.A\.S\.?U?|S\.A\.R\.L\.?|E\.U\.R\.L\.?|S\.N\.C\.?|S\.C\.I\.?|S\.A\.)\s+/i;
 export function displayName(raw) {
   // Parenthèses en trop : sigle final après une première parenthèse, ou parenthèse qui ne contient qu'une forme juridique
   raw = String(raw || '').replace(/\s*\((?:[^()]*\b(?:SAS|SARL|EURL|SASU|SNC|SCI|SA)\b[^()]*)\)(?=\s*(?:\([A-Z0-9&.\-]{2,6}\))?\s*$)/i, '').trim();
