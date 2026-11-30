@@ -648,6 +648,7 @@ export function freezeCampaign5(db, log = console.log) {
     if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why} (retiré avant validation)' WHERE id=?`, it.id); n++; }
   }
   if (n) log(`Campagne n° 5 : ${n} prospect(s) non pertinent(s) retiré(s)`);
+  log(`Campagne n° 5, motifs de retrait : ${JSON.stringify(db.all("SELECT p.name, i.to_addr, i.error, p.website FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='skipped'", c.id))}`);
   return c.id;
 }
 /** Page de paiement Stripe réellement accessible : la dernière session ouverte est demandée depuis le serveur (aucun paiement). */
