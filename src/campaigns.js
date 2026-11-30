@@ -165,7 +165,7 @@ export function sentToday(db, now = Date.now()) { const d0 = now - (now % 864e5)
 export function dailyCap(db, now = Date.now()) {
   const day = new Date(now).toISOString().slice(0, 10);
   const st = (() => { try { return JSON.parse(db.one("SELECT v FROM meta WHERE k='campaign_cap'")?.v || 'null'); } catch { return null; } })();
-  if (st?.day === day) return st.cap;
+  if (st?.day === day && st.cap >= config.campaignDailyMax) return st.cap; // plancher relevé : appliqué tout de suite
   const floor = config.campaignDailyMax, ceil = Math.max(floor, config.campaignDailyCeiling);
   const prev = st?.cap || floor; const w0 = now - 7 * 864e5; const y0 = now - (now % 864e5) - 864e5;
   const sends7 = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=?', w0).n;
@@ -174,8 +174,8 @@ export function dailyCap(db, now = Date.now()) {
   const sentYesterday = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=? AND sent_at<?', y0, y0 + 864e5).n + db.one("SELECT COUNT(*) n FROM partner_outreach WHERE status='sent' AND sent_at>=? AND sent_at<?", y0, y0 + 864e5).n;
   const br = sends7 ? bounces7 / sends7 : 0, orr = sends7 ? optouts7 / sends7 : 0;
   let cap = prev; let why = 'inchangé';
-  if (sends7 >= 20 && (br > 0.05 || orr > 0.03)) { cap = floor; why = `délivrabilité à surveiller (rebonds ${(br * 100).toFixed(1)} %, oppositions ${(orr * 100).toFixed(1)} %) : retour au plafond de départ`; recordIncident(db, { kind: 'campagne', severity: 'warning', message: `Plafond d'envoi ramené à ${floor} : ${why}` }); }
-  else if (br < 0.03 && orr < 0.02 && sentYesterday >= Math.floor(prev * 0.8)) { cap = Math.min(ceil, prev + 10); why = cap > prev ? 'délivrabilité bonne et plafond utilisé : +10' : 'plafond maximal atteint'; }
+  if (sends7 >= 50 && (br > 0.05 || orr > 0.03)) { cap = floor; why = `délivrabilité à surveiller (rebonds ${(br * 100).toFixed(1)} %, oppositions ${(orr * 100).toFixed(1)} %) : retour au plafond de départ`; recordIncident(db, { kind: 'campagne', severity: 'warning', message: `Plafond d'envoi ramené à ${floor} : ${why}` }); }
+  else if (br < 0.03 && orr < 0.02 && sentYesterday >= Math.floor(prev * 0.8)) { cap = Math.min(ceil, prev + 20); why = cap > prev ? 'délivrabilité bonne et plafond utilisé : +20' : 'plafond maximal atteint'; }
   else why = sentYesterday < Math.floor(prev * 0.8) ? 'plafond de la veille non utilisé : pas de hausse' : 'rebonds ou oppositions au-dessus du seuil de hausse';
   cap = Math.max(floor, Math.min(ceil, cap));
   db.run("INSERT INTO meta(k,v) VALUES('campaign_cap',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", JSON.stringify({ day, cap, why, sends7, bounces7, optouts7, sentYesterday }));

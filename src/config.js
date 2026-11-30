@@ -101,7 +101,7 @@ export const config = {
   trackDemoViews: env.TRACK_DEMO_VIEWS === '1',
   // Envoi des campagnes validées par la boîte e-mail du domaine. Désactivé tant que CAMPAIGN_SENDING n'est pas « on ».
   campaignSending: env.CAMPAIGN_SENDING === 'on',
-  campaignDailyMax: num(env.CAMPAIGN_DAILY_MAX, 40),
+  campaignDailyMax: num(env.CAMPAIGN_DAILY_MAX, 60), // plancher : 60 envois par jour (accélération demandée par le propriétaire le 30/11)
   campaignDailyCeiling: num(env.CAMPAIGN_DAILY_CEILING, 150), // plafond progressif (directive du 30/11) : jamais au-delà, même si tout va bien
   campaignGapMin: num(env.CAMPAIGN_GAP_MIN, 8),
   // Lecture des réponses (même boîte, lecture seule). Par défaut, mêmes identifiants que l'envoi SMTP.

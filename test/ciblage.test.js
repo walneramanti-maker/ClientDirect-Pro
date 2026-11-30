@@ -128,14 +128,14 @@ test('envois : le territoire en retard (Outre-mer ou métropole) passe en premie
 test('plafond d’envoi progressif : +10 par jour si la délivrabilité est bonne, retour à 40 si les rebonds dépassent 5 %', () => {
   db.run("DELETE FROM meta WHERE k='campaign_cap'"); db.run('DELETE FROM campaign_sends');
   const day = (d) => Date.parse(`2026-12-${String(d).padStart(2, '0')}T12:00:00Z`);
-  assert.equal(C.dailyCap(db, day(2)), 40, 'départ à 40');
+  assert.equal(C.dailyCap(db, day(2)), 60, 'départ à 60');
   const item = db.one("SELECT id FROM campaign_items LIMIT 1").id;
-  for (let i = 0; i < 40; i++) db.run('INSERT INTO campaign_sends(item_id,step,sent_at) VALUES(?,0,?)', item, day(2) + i * 60e3);
-  assert.equal(C.dailyCap(db, day(3)), 50, 'plafond utilisé, aucun rebond : 50');
-  assert.equal(C.dailyCap(db, day(3) + 3600e3), 50, 'calculé une fois par jour');
+  for (let i = 0; i < 60; i++) db.run('INSERT INTO campaign_sends(item_id,step,sent_at) VALUES(?,0,?)', item, day(2) + i * 60e3);
+  assert.equal(C.dailyCap(db, day(3)), 80, 'plafond utilisé, aucun rebond : 80');
+  assert.equal(C.dailyCap(db, day(3) + 3600e3), 80, 'calculé une fois par jour');
   for (let i = 0; i < 10; i++) db.run("UPDATE prospects SET bounced_at=? WHERE id=(SELECT id FROM prospects WHERE bounced_at IS NULL LIMIT 1)", day(3));
-  assert.equal(C.dailyCap(db, day(4)), 40, 'rebonds > 5 % : retour au plafond de départ');
-  assert.ok(C.gapMinutes(40) === 8 && C.gapMinutes(150) === 6, 'espacement adapté au plafond');
+  assert.equal(C.dailyCap(db, day(4)), 60, 'rebonds > 5 % sur au moins 50 envois : retour au plafond de départ');
+  assert.ok(C.gapMinutes(60) === 8 && C.gapMinutes(150) === 6, 'espacement adapté au plafond');
 });
 
 test('adresses : fictives ou sur un autre domaine que le site écartées ; retraits définitifs jamais reproposés', async () => {
