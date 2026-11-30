@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { refreshLaunch } from './launch.js';
 import { onInvoicePaid, onRefund } from './rewards.js';
 import { config, PLANS } from './config.js';
 import { net } from './net.js';
@@ -88,7 +89,7 @@ export const webhookSecret = () => config.stripeWebhookSecret || meta('stripe_we
 export const useDb = (db) => { metaDb = db; };
 
 /** Page de paiement Stripe : abonnement mensuel + frais de mise en service, dans la devise de l'entreprise. */
-export async function createCheckout(t, userEmail, plan, { setupPaid = false } = {}) {
+export async function createCheckout(t, userEmail, plan, { setupPaid = false, setupOffert = false } = {}) {
   const P = priceIds(plan, t.currency); if (!PLANS[plan] || !P?.month) { const e = new Error('Formule non configurée'); e.unpriced = true; throw e; }
   const items = { 0: { price: P.month, quantity: 1 } }; if (P.setup && !setupPaid) items[1] = { price: P.setup, quantity: 1 }; // mise en service facturée une seule fois
   const s = await stripe('checkout/sessions', {
@@ -96,7 +97,7 @@ export async function createCheckout(t, userEmail, plan, { setupPaid = false } =
     customer: t.stripe_customer || undefined, customer_email: t.stripe_customer ? undefined : userEmail,
     metadata: { tenant_id: t.id, plan }, subscription_data: { metadata: { tenant_id: t.id, plan } },
     billing_address_collection: 'required', allow_promotion_codes: 'true',
-    custom_text: { submit: { message: t.lang === 'en' ? 'Subscription with a 12-month commitment (see terms of sale). Setup fee charged once.' : 'Abonnement avec engagement de 12 mois (voir CGV). Frais de mise en service facturés une seule fois.' } },
+    custom_text: { submit: { message: setupOffert ? (t.lang === 'en' ? 'Subscription with a 12-month commitment (see terms of sale). Launch offer: setup fee waived.' : 'Abonnement avec engagement de 12 mois (voir CGV). Offre de lancement : frais de mise en service offerts.') : (t.lang === 'en' ? 'Subscription with a 12-month commitment (see terms of sale). Setup fee charged once.' : 'Abonnement avec engagement de 12 mois (voir CGV). Frais de mise en service facturés une seule fois.') } },
     success_url: `${config.baseUrl}/pro/abonnement?ok=1`, cancel_url: `${config.baseUrl}/pro/abonnement?annule=1`
   });
   return s.url;
@@ -204,6 +205,7 @@ export function handleStripeEvent(db, ev) {
         db.run("UPDATE tenants SET status='active', past_due_since=NULL, current_period_end=COALESCE(?,current_period_end) WHERE id=?", end, t.id);
         emit(db, 'paiement_recu', { entreprise: t.name, montant_eur: Number(o.amount_paid || 0) / 100, facture: o.id }, t.id);
         onInvoicePaid(db, db.one('SELECT * FROM tenants WHERE id=?', t.id), o, now);
+        refreshLaunch(db); // places restantes de l'offre de lancement
         if (Number(o.amount_paid || 0) > 0) mailOwner(db, t, 'payment_receipt', { amount: money(Number(o.amount_paid) / 100, String(o.currency || 'eur').toUpperCase(), t.lang === 'en' ? 'en-US' : 'fr-FR'), invoiceUrl: o.hosted_invoice_url || '' }, `recu:${o.id}`); break;
       }
       case 'charge.refunded': {

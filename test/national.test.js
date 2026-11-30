@@ -70,7 +70,7 @@ test('export CSV des messages à valider : démo, opposition, message à distanc
   const r = await admin.get('/admin/prospection/export.csv?statut=new');
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/csv/);
   assert.match(r.text, /NON ENVOYÉ/); assert.match(r.text, /\/demo\/[a-f0-9]{32}/); assert.match(r.text, /\/stop\/[a-f0-9]{32}/);
-  assert.match(r.text, /par téléphone ou en visio/); assert.match(r.text, /registre public des entreprises/);
+  assert.match(r.text, /Répondez simplement à ce message, ou appelez-moi/); assert.match(r.text, /registre public des entreprises/);
   assert.equal((await app.client().get('/admin/prospection/export.csv')).status === 200, false, 'réservé à l’administrateur');
   // le lien d'opposition du fichier fonctionne
   const stop = /\/stop\/([a-f0-9]{32})/.exec(r.text)[1];

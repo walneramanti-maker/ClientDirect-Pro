@@ -38,8 +38,8 @@ test('campagne : sélection par critères, message conforme, validation groupée
   assert.equal(r.status, 303); const id = Number(r.location.split('/').pop());
   const cmp = db.one('SELECT * FROM campaigns WHERE id=?', id); assert.equal(cmp.size, 30, 'seules les entreprises avec e-mail');
   const det = await admin.get(`/admin/campagnes/${id}`);
-  assert.match(det.text, /Valider les 30 messages/); assert.match(det.text, /formule Pro, 149 € HT\/mois \+ 399 € HT de mise en service/); assert.match(det.text, /dès 79 € HT\/mois/); assert.match(det.text, /engagement de 12 mois/); assert.match(det.text, /Essai gratuit de 14 jours, sans carte bancaire/);
-  assert.match(det.text, /démonstration non officielle, lien personnel, non référencée sur Google/); assert.doesNotMatch(det.text, /visible seulement par vous/);
+  assert.match(det.text, /Valider les 30 messages/); assert.match(det.text, /à partir de 79 € HT par mois/); assert.match(det.text, /frais de mise en service et l.{1,6}engagement sont indiqués clairement avant tout paiement/); assert.match(det.text, /14 jours gratuitement, sans carte bancaire/);
+  assert.match(det.text, /visible uniquement avec ce lien/); assert.doesNotMatch(det.text, /visible seulement par vous/);
   assert.match(det.text, /SIRET/);
   // une opposition arrive entre la préparation et la validation
   const one = db.one('SELECT prospect_id FROM campaign_items WHERE campaign_id=? LIMIT 1', id).prospect_id;

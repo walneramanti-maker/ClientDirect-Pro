@@ -105,6 +105,15 @@ function shortFooter(stopUrl) {
   return `${L.owner}\nFondateur de ClientDirect Pro${L.phone ? ` · ${L.phone}` : ''}\n\n—\n${L.name}, SIRET ${L.siret}. Coordonnées professionnelles issues du registre public des entreprises (INSEE) et de votre fiche publique, conservées 36 mois au plus. Pour ne plus recevoir aucun message et supprimer l'exemple : ${stopUrl} (ou répondez STOP).`;
 }
 
+/** Modèle validé le 30/11/2026 : mentions obligatoires, en plus court. */
+function mentions(stopUrl) {
+  const L = config.legal;
+  return `—\n${L.name}, SIRET ${L.siret}. Coordonnées issues du registre public des entreprises (INSEE) et de votre fiche publique, conservées 36 mois au plus. Pour ne plus rien recevoir et supprimer l'exemple : ${stopUrl} (ou répondez STOP).`;
+}
+const signature = () => { const L = config.legal; return `${L.owner} · ${L.phone || '+594 694 09 91 68'}`; };
+/** Constat court du premier message (modèle du 30/11) */
+const shortNeed = (p) => needLine(p).replace('Mes recherches ne m’ont pas permis d’identifier un site Internet à votre nom.', 'Je n’ai pas trouvé de site Internet à votre nom.').replace('Je vous ai trouvé sur une plateforme ou un réseau social, mais mes recherches ne m’ont pas permis d’identifier un site Internet à votre nom.', 'Je vous ai trouvé sur une plateforme ou un réseau social, mais pas de site Internet à votre nom.');
+
 /**
  * Message e-mail d'une étape de la séquence. p : prospect ; name : nom affiché ; demoUrl, token, stopUrl : liens personnels.
  * Retourne { subject, text }.
@@ -116,21 +125,21 @@ export function sequenceEmail(p, { name, demoUrl, token, stopUrl, step = 0 }) {
   const essai = `Essai gratuit de ${days} jours, sans carte bancaire et sans engagement : si le site ne vous convient pas, vous n'avez rien à faire, rien ne vous sera facturé.`;
   const Cl = T.clients[0].toUpperCase() + T.clients.slice(1);
   if (step === 0) {
-    const nl = needLine(p);
+    const nl = shortNeed(p); const L = config.legal;
     return {
       subject: T.subject(name),
-      text: `Bonjour,\n\n${T.need}${nl ? ` ${nl}` : ''}\n\nJ'ai préparé gratuitement un exemple de site pour ${name} (démonstration non officielle, lien personnel, non référencée sur Google) :\n${demoUrl}\n\n${Cl} pourraient y :\n- ${T.does[0]}\n- ${T.does[1]}\nChaque demande vous arrive directement sur votre téléphone, même pendant que vous travaillez.\n\n${essai} Le site s'active en 2 minutes depuis cette même page.\n${planLine(p, false)}\n\nUne question, ou une présentation de 10 minutes par téléphone ou en visio ? Répondez simplement à ce message.\n\nBien cordialement,\n${shortFooter(stopUrl)}`
+      text: `Bonjour,\n\n${T.need}${nl ? ` ${nl}` : ''}\n\nJ'ai préparé gratuitement un exemple de site pour ${name}, visible uniquement avec ce lien :\n${demoUrl}\n\n${Cl} pourraient y ${T.does[0]} et ${T.does[1]}${/[.…!?]$/.test(T.does[1]) ? '' : '.'} Chaque demande arrive directement sur votre téléphone.\n\nVous pouvez l'essayer ${days} jours gratuitement, sans carte bancaire : il s'active en 2 minutes depuis cette page. Si vous continuez ensuite, c'est à partir de ${PLANS.essentiel.monthly} € HT par mois ; les frais de mise en service et l'engagement sont indiqués clairement avant tout paiement.\n\nUne question ? Répondez simplement à ce message, ou appelez-moi.\n\n${L.owner}\nClientDirect Pro, entreprise guyanaise · ${L.phone || '+594 694 09 91 68'}\n\n${mentions(stopUrl)}`
     };
   }
   if (step === 1) {
     return {
       subject: `Re: ${T.subject(name)}`,
-      text: `Bonjour,\n\nAvez-vous pu regarder l'exemple de site préparé pour ${name} ?\n${demoUrl}\n\n${Cl} pourraient y ${T.does[0]}, et vous recevriez chaque demande sur votre téléphone.\n\n${essai}\n${trial}\n\nBien cordialement,\n${legalFooter(stopUrl)}`
+      text: `Bonjour,\n\nAvez-vous pu regarder l'exemple de site préparé pour ${name} ?\n${demoUrl}\n\n${Cl} pourraient y ${T.does[0]}, et vous recevriez chaque demande sur votre téléphone.\n\nL'essai est gratuit pendant ${days} jours, sans carte bancaire et sans engagement : si le site ne vous convient pas, vous n'avez rien à faire.\n\nBien cordialement,\n${signature()}\n\n${mentions(stopUrl)}`
     };
   }
   return {
     subject: `Re: ${T.subject(name)}`,
-    text: `Bonjour,\n\nC'est mon dernier message : je ne vous relancerai plus.\n\nL'exemple de site pour ${name} reste disponible quelques semaines :\n${demoUrl}\n\nSi le moment est mal choisi, vous pourrez l'activer plus tard, avec le même essai gratuit de ${days} jours, sans carte bancaire :\n${trial}\n\nMerci pour votre temps et bonne continuation.\n${legalFooter(stopUrl)}`
+    text: `Bonjour,\n\nC'est mon dernier message : je ne vous relancerai plus.\n\nL'exemple de site pour ${name} reste disponible quelques semaines :\n${demoUrl}\n\nSi le moment est mal choisi, vous pourrez l'activer plus tard, avec le même essai gratuit de ${days} jours, sans carte bancaire.\n\nMerci pour votre temps et bonne continuation.\n${signature()}\n\n${mentions(stopUrl)}`
   };
 }
 

@@ -107,7 +107,7 @@ test('abonnement : page de paiement Stripe puis activation par notification sign
   const r = await c.post('/pro/abonnement/checkout', { csrf: c.csrf(page.text), plan: 'pro', cgv: 'on' });
   assert.equal(r.status, 303); assert.equal(r.location, 'https://checkout.stripe.com/c/pay/cs_1');
   const sent = decodeURIComponent(calls[0].opt.body);
-  assert.match(sent, /line_items\[0\]\[price\]=price_pro/); assert.match(sent, /line_items\[1\]\[price\]=price_setup_pro/); assert.match(sent, new RegExp(`metadata\\[tenant_id\\]=${t.id}`));
+  assert.match(sent, /line_items\[0\]\[price\]=price_pro/); assert.doesNotMatch(sent, /line_items\[1\]/, 'offre de lancement : mise en service offerte aux 10 premiers clients'); assert.match(sent, /Offre de lancement/); assert.match(sent, new RegExp(`metadata\\[tenant_id\\]=${t.id}`));
   assert.equal(calls[0].opt.headers.authorization, 'Bearer sk_test_x');
   const hook = async (ev, secret = 'whsec_t') => { const raw = JSON.stringify(ev); const ts = Math.floor(Date.now() / 1000); const sig = crypto.createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex');
     const res = await fetch(app.base + '/webhooks/stripe', { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${ts},v1=${sig}` }, body: raw }); return { status: res.status, ...(await res.json()) }; };
@@ -203,7 +203,7 @@ test('prospection : registre Sirene, démo personnalisée, activation par le pro
   const pr = db.one("SELECT * FROM prospects WHERE siren='111222333'"); assert.equal(pr.score, 5, 'créée il y a moins de 5 ans + métier prioritaire');
   r = await admin.post(`/admin/prospection/${pr.id}/demo`, { csrf: admin.csrf(p.text) });
   const url = /Lien : <a href="([^"]+)"/.exec(r.text)[1]; const token = url.split('/demo/')[1];
-  assert.match(r.text, /Garage du Maroni/); assert.match(r.text, /Pour ne plus recevoir aucun message/); assert.match(r.text, /Essai gratuit de 14 jours, sans carte bancaire/); assert.match(r.text, /non officielle/); assert.equal(db.one("SELECT COUNT(*) n FROM prospects WHERE siren='999888777'").n, 0, 'opposition à la prospection respectée'); assert.match(r.text, /\/stop\//);
+  assert.match(r.text, /Garage du Maroni/); assert.match(r.text, /Pour ne plus rien recevoir/); assert.match(r.text, /14 jours gratuitement, sans carte bancaire/); assert.match(r.text, /visible uniquement avec ce lien/); assert.equal(db.one("SELECT COUNT(*) n FROM prospects WHERE siren='999888777'").n, 0, 'opposition à la prospection respectée'); assert.match(r.text, /\/stop\//);
   const v = app.client(); const demo = await v.get(`/demo/${token}`);
   assert.equal(demo.status, 200); assert.match(demo.text, /Démonstration non officielle/);
   const dt = db.one("SELECT * FROM tenants WHERE status='demo' AND prospect_id=?", pr.id);

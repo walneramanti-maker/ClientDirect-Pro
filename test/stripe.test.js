@@ -45,7 +45,7 @@ test('Stripe test : le paiement utilise la devise du client et le secret du webh
   assert.equal(r.status, 303);
   const call = S.calls.find((x) => x.p === 'checkout/sessions');
   assert.equal(call.body['line_items[0][price]'], S.prices.find((x) => x.lookup_key === 'cdp_pro_month_cad').id);
-  assert.equal(call.body['line_items[1][price]'], S.prices.find((x) => x.lookup_key === 'cdp_pro_setup_cad').id);
+  assert.equal(call.body['line_items[1][price]'], undefined, 'offre de lancement : mise en service offerte aux 10 premiers clients');
   assert.equal(call.body['tax_id_collection[enabled]'], 'true', 'numéro de TVA / TPS demandé au client professionnel');
   const raw = JSON.stringify({ id: 'evt_a', type: 'checkout.session.completed', data: { object: { customer: 'cus_a', metadata: { tenant_id: String(t.id), plan: 'pro' } } } });
   const ts = Math.floor(Date.now() / 1000); const sig = crypto.createHmac('sha256', 'whsec_auto_123').update(`${ts}.${raw}`).digest('hex');

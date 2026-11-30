@@ -76,11 +76,11 @@ test('messages personnalisés : un objet et un besoin par métier, essai 14 jour
     const p = { siren: '1', name: 'TEST', tpl, site_status: 'aucun', postal: '59000' };
     for (const step of [0, 1, 2]) {
       const m = O.sequenceEmail(p, { name: 'Test', demoUrl: 'https://x/demo/t', token: 't', stopUrl: 'https://x/stop/s', step });
-      assert.match(m.text, /14 jours, sans carte bancaire/, `${tpl} étape ${step}`);
+      assert.match(m.text, /14 jours( gratuitement)?, sans carte bancaire/, `${tpl} étape ${step}`);
       assert.match(m.text, /https:\/\/x\/stop\/s \(ou répondez STOP\)/); assert.match(m.text, /SIRET/); assert.match(m.text, /registre public des entreprises \(INSEE\)/);
       // Premier e-mail allégé (délivrabilité) : l'essai s'active depuis la démonstration ; le lien direct reste dans les relances
       if (step === 0) { assert.doesNotMatch(m.text, /\/inscription\?claim=/); assert.ok((m.text.match(/https?:\/\//g) || []).length <= 2, 'au plus deux liens'); }
-      else assert.match(m.text, /\/inscription\?claim=t&formule=(essentiel|pro|premium)/);
+      else { assert.doesNotMatch(m.text, /\/inscription\?claim=/, 'modèle du 30/11 : relances sans lien d’inscription, l’essai s’active depuis la démonstration'); assert.match(m.text, /https:\/\/x\/demo\/t/); }
       if (step === 0) { subjects.add(m.subject); assert.match(m.text, new RegExp(O.TRADES[tpl].need.slice(0, 30).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))); }
     }
     assert.match(O.sequenceEmail(p, { name: 'Test', demoUrl: 'd', token: 't', stopUrl: 's', step: 2 }).text, /je ne vous relancerai plus/);
@@ -183,7 +183,7 @@ test('noms : formes juridiques retirées, sigles en capitales, nom de personne r
   assert.equal(P.isPersonName('Remi Francois'), true); assert.equal(P.isPersonName('Garage du Maroni'), false); assert.equal(P.isPersonName('Mala Neva'), false);
   const m = O.sequenceEmail({ tpl: 'coiffeur', city: 'ROUEN', site_status: 'aucun' }, { name: 'Remi Francois', demoUrl: 'd', token: 't', stopUrl: 's' });
   assert.equal(m.subject, 'Votre salon de coiffure à Rouen : des réservations en ligne, même pendant vos coupes');
-  assert.match(m.text, /exemple de site pour votre salon de coiffure à Rouen \(/); assert.doesNotMatch(m.text, /Remi|\u0000/);
+  assert.match(m.text, /exemple de site pour votre salon de coiffure à Rouen, visible uniquement avec ce lien/); assert.doesNotMatch(m.text, /Remi|\u0000/);
 });
 
 test('constat prudent : une adresse sur un domaine propre ne déclenche jamais « pas de site trouvé »', async () => {

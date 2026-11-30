@@ -1,4 +1,5 @@
 // Pages publiques, sites des entreprises et espace pro. Tous les textes passent par t() (clé = français).
+import { launchState } from './launch.js';
 import { cgvHtml } from './cgv.js';
 import { esc, phoneFmt } from './util.js';
 import { dialOptions } from './phone.js';
@@ -60,14 +61,14 @@ export function planCards(cur, { action = null, csrf = '', current = null, disab
   return `<div class="plans">${Object.keys(PLANS).map((k) => {
     const p = price(k, cur); const best = k === 'pro';
     const cta = action ? `<form method="post" action="${action}">${csrfField(csrf)}<input type="hidden" name="plan" value="${k}"><label class="ck small"><input type="checkbox" name="cgv" required> <span>${t('J’accepte les CGV, dont l’engagement de 12 mois')} (<a href="/cgv" target="_blank" rel="noopener">${t('CGV')}</a>)</span></label><button class="btn ${current === k || best ? 'blue' : 'ghost'} wide" type="submit" ${disabled ? 'disabled' : ''}>${t('Choisir {p}', { p: planName(k) })}</button></form>` : `<a class="btn ${best ? 'blue' : 'ghost'} wide" href="/inscription?formule=${k}">${t('Essayer gratuitement')}</a>`;
-    return `<div class="plan ${best ? 'best' : ''}">${best ? `<span class="ribbon">${t('Recommandé')}</span>` : ''}<h3>${planName(k)}</h3><p class="ideal">${t(IDEAL[k])}</p><div class="price">${p.m}<small> ${t('HT / mois')}</small></div><p class="muted small">${t('+ {s} HT de mise en service, une seule fois', { s: p.s })}</p>
+    return `<div class="plan ${best ? 'best' : ''}">${best ? `<span class="ribbon">${t('Recommandé')}</span>` : ''}<h3>${planName(k)}</h3><p class="ideal">${t(IDEAL[k])}</p><div class="price">${p.m}<small> ${t('HT / mois')}</small></div><p class="muted small">${launchState().active ? `<b>${t('Mise en service offerte')}</b> <s>${p.s}</s> · ${t('offre de lancement, encore {n} place(s)', { n: launchState().places })}` : t('+ {s} HT de mise en service, une seule fois', { s: p.s })}</p>
       <ul class="feat">${FEATURES.filter(([f]) => has(k, f)).map(([f, l]) => `<li>${ICON.check}<span>${featLabel(f, l)}</span></li>`).join('')}</ul>${FEATURES.some(([f]) => !has(k, f)) ? `<p class="feat-off-title">${t('Non inclus')}</p><ul class="feat off-list">${FEATURES.filter(([f]) => !has(k, f)).map(([, l]) => `<li class="off">${ICON.no}<span>${t(l)}</span></li>`).join('')}</ul>` : `<p class="feat-all">${ICON.check}<span>${t('Toutes les fonctionnalités incluses')}</span></p>`}${cta}</div>`;
   }).join('')}</div>`;
 }
 function compareTable(cur) {
   const rows = FEATURES.map(([f, l]) => `<tr><th scope="row">${featLabel(f, l)}</th>${Object.keys(PLANS).map((k) => `<td>${has(k, f) ? `${ICON.check}<span class="sr">${t('Inclus')}</span>` : `${ICON.no}<span class="sr">${t('Non inclus')}</span>`}</td>`).join('')}</tr>`).join('');
   return `<div class="scroll"><table class="compare"><caption class="sr">${t('Comparatif des formules')}</caption><thead><tr><th></th>${Object.keys(PLANS).map((k) => `<th scope="col">${planName(k)}<br><span class="muted">${price(k, cur).m}${t('/mois')}</span></th>`).join('')}</tr></thead><tbody>${rows}
-  <tr><th scope="row">${t('Nombre de postes ou employés')}</th><td>—</td><td>${t('Illimité')}</td><td>${t('Illimité')}</td></tr><tr><th scope="row">${t('Mise en service (une fois)')}</th>${Object.keys(PLANS).map((k) => `<td>${price(k, cur).s}</td>`).join('')}</tr></tbody></table></div>`;
+  <tr><th scope="row">${t('Nombre de postes ou employés')}</th><td>—</td><td>${t('Illimité')}</td><td>${t('Illimité')}</td></tr><tr><th scope="row">${t('Mise en service (une fois)')}</th>${Object.keys(PLANS).map((k) => `<td>${launchState().active ? `${t('Offerte')} <s>${price(k, cur).s}</s>` : price(k, cur).s}</td>`).join('')}</tr></tbody></table>${launchState().active ? `<p class="muted small">${t('Offre de lancement : frais de mise en service offerts aux {total} premiers clients abonnés, encore {n} place(s). Prix mensuel et engagement de 12 mois inchangés.', { total: 10, n: launchState().places })}</p>` : ''}</div>`;
 }
 /** En-tête de l'accueil : description, canonical par langue, aperçu pour les réseaux sociaux, données structurées. */
 function homeHead() {
@@ -137,13 +138,14 @@ export function signupPage({ csrf, f = {}, errors = [], claim = null, demo = nul
   const cur = f.currency || COUNTRIES[f.country]?.cur || 'EUR';
   const planOpts = Object.keys(PLANS).map((k) => `<option value="${k}" ${(f.plan || 'pro') === k ? 'selected' : ''}>${planName(k)} — ${t('{p} HT/mois', { p: price(k, cur).m })}</option>`).join('');
   const setupNote = t('Rien à payer pendant l’essai. Ensuite, seulement si vous choisissez une formule : mise en service unique ({l} HT) et engagement de 12 mois.', { l: Object.keys(PLANS).map((k) => `${planName(k)} ${price(k, cur).s}`).join(' · ') });
+  const setupNote2 = launchState().active ? ` ${t('Offre de lancement : mise en service offerte aux {total} premiers clients abonnés (encore {n} place(s)).', { total: 10, n: launchState().places })}` : '';
   return layout(t('Créer mon site'), `<main class="auth"><a class="logo" href="/">ClientDirect Pro</a><h1>${demo ? t('Activer le site de {n}', { n: esc(demo.name) }) : t('Créer mon site')}</h1><p class="muted">${t('Essai gratuit de {d} jours, sans carte bancaire.', { d: config.trialDays })}</p>${errs(errors)}
   <form method="post" action="/inscription" class="card" id="signup" novalidate>${csrfField(csrf)}${claim ? `<input type="hidden" name="claim" value="${esc(claim)}">` : ''}<input type="hidden" name="tz" id="tz" value="${esc(f.tz || '')}"><input type="hidden" name="country_guess" id="country_guess" value="${esc(f.country_guess || f.country || '')}"><input type="hidden" name="country_set" id="country_set" value="${f.country_set === '1' ? '1' : ''}"><input type="hidden" name="lang" value="${esc(f.lang || lang)}">
   ${demo ? '' : `<label for="business">${t('Nom de l’entreprise')}</label><input id="business" name="business" required maxlength="80" value="${esc(f.business)}">
   ${activityPicker(f, lang)}
   <details class="opt-fields"${f.city || f.phone ? ' open' : ''}><summary>${t('Ville, pays et téléphone (facultatif, modifiables plus tard)')}</summary><label for="city">${t('Ville')}</label><input id="city" name="city" maxlength="60" value="${esc(f.city)}">
   <div class="g2"><div><label for="country">${t('Pays')}</label><select id="country" name="country" data-dials="${esc(JSON.stringify(Object.fromEntries(Object.entries(COUNTRIES).map(([k, c]) => [k, c.dial]))))}">${cOpts}</select></div><div><label for="phone">${t('Téléphone WhatsApp')}</label>${telField({ id: 'phone', ccId: 'phone_cc', ccName: 'phone_cc', cc: f.phone_cc || COUNTRIES[f.country]?.dial || '', value: f.phone || '', lang })}</div></div></details>`}
-  <label for="plan">${t('Formule')}</label><select id="plan" name="plan">${planOpts}</select><p class="note">${setupNote}</p>
+  <label for="plan">${t('Formule')}</label><select id="plan" name="plan">${planOpts}</select><p class="note">${setupNote}${setupNote2}</p>
   <label for="name">${t('Votre nom')}</label><input id="name" name="name" autocomplete="name" required maxlength="80" value="${esc(f.name)}">
   <label for="email">${t('E-mail')}</label><input id="email" name="email" type="email" autocomplete="email" required value="${esc(f.email)}">
   <label for="password">${t('Mot de passe (10 caractères minimum, lettres et chiffres)')}</label><input id="password" name="password" type="password" autocomplete="new-password" required minlength="10">

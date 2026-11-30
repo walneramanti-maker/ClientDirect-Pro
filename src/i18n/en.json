@@ -712,5 +712,10 @@
  "Conformément aux CGV (engagement de 12 mois), elle prendra effet le {d}, au terme de la période d’engagement. Votre site reste en ligne et les mensualités restent dues jusqu’à cette date.": "Under the terms of sale (12-month commitment), it will take effect on {d}, at the end of the commitment period. Your website stays online and monthly payments remain due until that date.",
  "Elle prendra effet le {d}, à la fin de la période en cours. Votre site reste en ligne jusqu’à cette date.": "It will take effect on {d}, at the end of the current period. Your website stays online until that date.",
  "Pensez à télécharger vos données depuis votre espace avant cette date.": "Remember to download your data from your dashboard before that date.",
- "Rien à payer pendant l’essai. Ensuite, seulement si vous choisissez une formule : mise en service unique ({l} HT) et engagement de 12 mois.": "Nothing to pay during the trial. Then, only if you choose a plan: one-time setup fee ({l} excl. VAT) and a 12-month commitment."
+ "Rien à payer pendant l’essai. Ensuite, seulement si vous choisissez une formule : mise en service unique ({l} HT) et engagement de 12 mois.": "Nothing to pay during the trial. Then, only if you choose a plan: one-time setup fee ({l} excl. VAT) and a 12-month commitment.",
+ "Mise en service offerte": "Setup fee waived",
+ "offre de lancement, encore {n} place(s)": "launch offer, {n} spot(s) left",
+ "Offerte": "Waived",
+ "Offre de lancement : frais de mise en service offerts aux {total} premiers clients abonnés, encore {n} place(s). Prix mensuel et engagement de 12 mois inchangés.": "Launch offer: setup fee waived for the first {total} subscribers, {n} spot(s) left. Monthly price and 12-month commitment unchanged.",
+ "Offre de lancement : mise en service offerte aux {total} premiers clients abonnés (encore {n} place(s)).": "Launch offer: setup fee waived for the first {total} subscribers ({n} spot(s) left)."
 }

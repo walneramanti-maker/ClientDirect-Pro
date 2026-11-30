@@ -562,8 +562,11 @@ Entreprise guyanaise (Pop Chity High-Tech, entreprise individuelle, SIRET 944 60
     // Abonnement déjà en cours (y compris impayé) : on passe par l'espace client Stripe, jamais un second abonnement
     if (c.tenant.stripe_sub && ['active', 'past_due'].includes(c.tenant.status)) { if (c.tenant.stripe_customer) return redirect(c.res, await createPortal(c.tenant)); throw HttpError(409, 'Un abonnement est déjà en cours. Contactez-nous pour le modifier.'); }
     if (!PLANS[c.form.plan]) throw HttpError(400, 'Formule inconnue.');
-    const setupPaid = !!db.one("SELECT 1 FROM invoices WHERE tenant_id=? AND status='paid' AND amount_cents>0", c.tenant.id);
-    let url; try { url = await createCheckout(c.tenant, c.user.email, c.form.plan, { setupPaid }); }
+    const { setupWaived } = await import('./launch.js');
+    const offert = setupWaived(db, c.tenant.id); // offre de lancement : mise en service offerte aux 10 premiers clients
+    const setupPaid = offert || !!db.one("SELECT 1 FROM invoices WHERE tenant_id=? AND status='paid' AND amount_cents>0", c.tenant.id);
+    if (offert) audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'offre.lancement', detail: `mise en service offerte (formule ${c.form.plan})`, ip: c.ip });
+    let url; try { url = await createCheckout(c.tenant, c.user.email, c.form.plan, { setupPaid, setupOffert: offert }); }
     catch (e) { if (e.unpriced) { recordIncident(db, { kind: 'billing', severity: 'warning', message: `Pas de tarif Stripe en ${c.tenant.currency} pour ${c.tenant.name}`, tenantId: c.tenant.id }); throw HttpError(503, 'Le paiement en ligne n’est pas encore disponible dans votre devise. Écrivez-nous : nous activons votre abonnement sous 24 h.'); } throw e; }
     audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'cgv.acceptees', detail: `CGV du 25 novembre 2026, formule ${c.form.plan}, engagement 12 mois`, ip: c.ip });
     audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'checkout', detail: c.form.plan, ip: c.ip });

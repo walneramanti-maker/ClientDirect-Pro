@@ -24,6 +24,7 @@ export function cgvHtml() {
 <li><b>Premium</b> : ${plan('premium')}.</li>
 </ul>
 <p>Les prix sont indiqués hors taxes. La TVA ou les taxes applicables sont ajoutées selon le lieu d'établissement du client et du vendeur. Les frais de mise en service sont payés une seule fois, avec le premier mois d'abonnement.</p>
+<p><b>Offre de lancement</b> : les frais de mise en service sont offerts aux 10 premiers clients qui souscrivent un abonnement, toutes formules confondues, tant que des places restent disponibles. Le nombre de places restantes est affiché avant le paiement ; l'offre s'applique automatiquement au premier paiement. Le prix mensuel et l'engagement de 12 mois sont inchangés.</p>
 
 <h2>4. Essai gratuit et souscription</h2>
 <p>Le client peut essayer le service gratuitement pendant ${config.trialDays} jours, sans carte bancaire et sans engagement. Le contrat est conclu lorsque le client choisit une formule et effectue le premier paiement depuis son espace professionnel ; il reçoit alors une confirmation et une facture par e-mail.</p>

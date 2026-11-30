@@ -42,7 +42,7 @@ test('message validé affirmant « aucun site » alors qu’un site a été trou
   P.importProspects(db, [{ ...base, siren: '920000001', name: 'GARAGE TROUVE' }]);
   db.run("UPDATE prospects SET email='garagetrouve@gmail.com', email_ok=1, site_status='aucun_probable', site_flags='{}', status='new' WHERE siren='920000001'");
   const id = C.createCampaign(db, { channel: 'email', depts: ['59'], size: 5 });
-  assert.match(db.one('SELECT message FROM campaign_items WHERE campaign_id=?', id).message, /identifier un site Internet/);
+  assert.match(db.one('SELECT message FROM campaign_items WHERE campaign_id=?', id).message, /pas trouvé de site Internet/);
   db.run("UPDATE campaigns SET status='approved', approved_at=1 WHERE id=?", id);
   db.run("UPDATE prospects SET site_status='vieillissant', site_flags='{\"status\":\"vieillissant\",\"booking\":false}' WHERE siren='920000001'");
   let sent = 0; const r = await C.sendNext(db, { now: Date.parse('2026-12-01T09:30:00Z'), send: async () => { sent++; } });
@@ -62,4 +62,18 @@ test('réponse d’un partenaire contacté : alerte immédiate à l’administra
 test('validation du 30/11 : sans campagne n° 6 rien ne se passe (démarrage non retardé)', async () => {
   const B = await import('../src/bootops.js');
   assert.equal(await B.approveCampaign6AndGuyanePartners(db, { resolveMx: async () => { throw new Error('ne doit pas être appelé'); } }, () => {}), null);
+});
+
+test('offre de lancement : mise en service offerte jusqu’au 10e client payant réel, puis facturée', async () => {
+  const L = await import('../src/launch.js');
+  assert.equal(L.refreshLaunch(db).places, 10);
+  const now = Date.now();
+  for (let i = 0; i < 10; i++) {
+    const id = Number(db.run("INSERT INTO tenants(slug,name,tpl,metier,status,created_at) VALUES(?,?,?,?,?,?)", `lancement-${i}`, `Client ${i}`, 'garage', 'Garage', 'active', now).lastInsertRowid);
+    db.run("INSERT INTO invoices(tenant_id,stripe_invoice,amount_cents,currency,status,paid_at,created_at) VALUES(?,?,?,?,?,?,?)", id, `in_lanc_${i}`, 14900, 'eur', 'paid', now, now);
+    if (i === 8) assert.deepEqual(L.refreshLaunch(db), { active: true, places: 1 });
+  }
+  assert.deepEqual(L.refreshLaunch(db), { active: false, places: 0 });
+  const t = Number(db.run("INSERT INTO tenants(slug,name,tpl,metier,status,created_at) VALUES('lancement-11','Client 11','garage','Garage','trial',?)", now).lastInsertRowid);
+  assert.equal(L.setupWaived(db, t), false, '11e client : mise en service facturée');
 });

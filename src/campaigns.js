@@ -170,7 +170,7 @@ export async function sendNext(db, { now = Date.now(), send = sendMail } = {}) {
     if (why === 'à vérifier') continue; // le site sera lu par l'analyse gratuite horaire, puis l'envoi reprendra
     if (why) { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `${why} (contrôle avant envoi)`, it.id); continue; }
     // Message validé qui affirme l'absence de site alors que l'analyse en a trouvé un : jamais envoyé (affirmation devenue fausse)
-    if (!it.follow && p.site_flags && ['vieillissant', 'récent'].includes(p.site_status) && /identifier un site Internet/.test(it.message || '')) { db.run("UPDATE campaign_items SET status='skipped', error='site trouvé après validation : message à réécrire (contrôle avant envoi)' WHERE id=?", it.id); continue; }
+    if (!it.follow && p.site_flags && ['vieillissant', 'récent'].includes(p.site_status) && /identifier un site Internet|pas trouvé de site Internet/.test(it.message || '')) { db.run("UPDATE campaign_items SET status='skipped', error='site trouvé après validation : message à réécrire (contrôle avant envoi)' WHERE id=?", it.id); continue; }
     const m = step === 0 && it.subject ? { subject: it.subject, text: it.message } : itemMessage(db, p, 'email', step);
     db.run("INSERT INTO meta(k,v) VALUES('campaign_last_send',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", String(now));
     const stop = (/\/stop\/[A-Za-z0-9_-]+/.exec(m.text) || [''])[0];

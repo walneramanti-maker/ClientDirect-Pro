@@ -712,7 +712,7 @@ export function cleanDraftCampaigns(db, log = console.log) {
       // Site trouvé et analysé depuis la rédaction : le texte « aucun site identifié » est réécrit avant présentation
       if (it.site_flags && ['vieillissant', 'récent'].includes(it.site_status)) {
         const cur = db.one('SELECT message FROM campaign_items WHERE id=?', it.id);
-        if (/identifier un site Internet/.test(cur?.message || '')) { const m = itemMessage(db, db.one('SELECT * FROM prospects WHERE id=(SELECT prospect_id FROM campaign_items WHERE id=?)', it.id), 'email', 0); db.run('UPDATE campaign_items SET message=?, subject=? WHERE id=?', m.text, m.subject, it.id); out.push(`${it.name} (message réécrit : site trouvé)`); }
+        if (/identifier un site Internet|pas trouvé de site Internet/.test(cur?.message || '')) { const m = itemMessage(db, db.one('SELECT * FROM prospects WHERE id=(SELECT prospect_id FROM campaign_items WHERE id=?)', it.id), 'email', 0); db.run('UPDATE campaign_items SET message=?, subject=? WHERE id=?', m.text, m.subject, it.id); out.push(`${it.name} (message réécrit : site trouvé)`); }
       }
     }
     if (out.length) log(`${c.name} : ${out.length} retrait(s) avant présentation : ${JSON.stringify(out)}`);
@@ -841,4 +841,32 @@ export function trimCampaign7(db, log = console.log) {
   db.run("INSERT INTO meta(k,v) VALUES('campagne7_retraits',?)", String(Date.now()));
   log(`Campagne n° 7 : ${n} retrait(s) après vérification`);
   return n;
+}
+
+/**
+ * Validation de l'administrateur du 30/11 : nouveau modèle d'e-mail, offre A et campagne n° 7 (9 e-mails, liste fermée).
+ * Les textes de la campagne n° 7 sont réécrits avec le nouveau modèle, les adresses vérifiées, puis la campagne validée. Une seule fois.
+ */
+const C7_VALIDES = ['techauto.garage@gmail.com', 'contact@ellen-energy-center.com', 'contact@maison-rouge.fr', 'besc@besc.re', 'haut.ministere@hotmail.fr', 'londonpub@wanadoo.fr', 'hello@anyteas.fr', 'contact@le-taj.com', 'restaurant_sanpetrus@yahoo.fr'];
+export async function approveCampaign7(db, { resolveMx = null, now = Date.now() } = {}, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne7_validee'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 7' AND status='draft' AND channel='email'"); if (!c) return null;
+  const { approveCampaign, mxCheck } = await import('./campaigns.js');
+  const r = { verifiees: 0, reecrites: 0, ecartees: [], horsListe: 0 };
+  for (const it of db.all("SELECT id, to_addr, prospect_id FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id)) {
+    if (!C7_VALIDES.includes(String(it.to_addr).toLowerCase())) { db.run("UPDATE campaign_items SET status='skipped', error='non présenté dans la version validée le 30/11' WHERE id=?", it.id); r.horsListe++; continue; }
+    const p = db.one('SELECT * FROM prospects WHERE id=?', it.prospect_id);
+    const m = itemMessage(db, p, 'email', 0); db.run('UPDATE campaign_items SET message=?, subject=? WHERE id=?', m.text, m.subject, it.id); r.reecrites++;
+    r.verifiees++; const v = await mxCheck(it.to_addr, resolveMx);
+    if (v !== 'ok' && v !== 'indéterminé') { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `vérification avant envoi : ${v}`, it.id); r.ecartees.push(`${it.to_addr.replace(/^(.).*@/, '$1***@')} (${v})`); }
+  }
+  approveCampaign(db, c.id, now);
+  r.pretes = db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n;
+  db.run("INSERT INTO meta(k,v) VALUES('campagne7_validee',?)", String(now));
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('campagne.validee',?,?)", `campagne ${c.id} « Campagne n° 7 » validée par l’administrateur le 30/11/2026 (nouveau modèle) : ${r.pretes} e-mail(s)`, now);
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('offre.lancement',?,?)", 'Offre A validée par l’administrateur le 30/11/2026 : mise en service offerte aux 10 premiers clients abonnés', now);
+  log(`Campagne n° 7 validée avec le nouveau modèle (destinataires vérifiés) : ${JSON.stringify(r)}`);
+  const one = db.one("SELECT to_addr, subject, message FROM campaign_items WHERE campaign_id=? AND status='ready' LIMIT 1", c.id);
+  if (one) log(`Exemple réel du nouveau modèle (campagne n° 7) — À : ${one.to_addr} — Objet : ${one.subject} ⏎ ${String(one.message).replace(/\r?\n/g, ' ⏎ ')}`);
+  return r;
 }
