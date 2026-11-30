@@ -82,7 +82,7 @@ test('campagnes préparées automatiquement : brouillons régénérés chaque jo
 
 test('campagnes : jamais deux fois la même adresse e-mail, textes des brouillons mis à jour', () => {
   seed(3, { dept: '74', tpl: 'garage' });
-  db.run("UPDATE prospects SET email='meme@exemple.fr' WHERE dept='74'");
+  db.run("UPDATE prospects SET email='meme@garage-commun.fr' WHERE dept='74'");
   const id = C.createCampaign(db, { channel: 'email', depts: ['74'], size: 10 });
   assert.equal(db.one('SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=?', id).n, 1, 'une seule fois la même adresse');
   assert.equal(C.duplicateAddresses(db), 0);

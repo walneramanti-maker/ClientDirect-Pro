@@ -137,3 +137,24 @@ test('plafond d’envoi progressif : +10 par jour si la délivrabilité est bonn
   assert.equal(C.dailyCap(db, day(4)), 40, 'rebonds > 5 % : retour au plafond de départ');
   assert.ok(C.gapMinutes(40) === 8 && C.gapMinutes(150) === 6, 'espacement adapté au plafond');
 });
+
+test('adresses : fictives ou sur un autre domaine que le site écartées ; retraits définitifs jamais reproposés', async () => {
+  assert.equal(C.addressProblem({ email: '%20jean.dubois@domaine.com' }), 'adresse fictive ou mal formée');
+  assert.equal(C.addressProblem({ email: 'support@webador.fr', website: 'https://mecapech31.fr' }), 'adresse sur un autre domaine que le site de l’entreprise');
+  assert.equal(C.addressProblem({ email: 'ogo3@ogooptic.fr', website: 'https://www.ogooptic.com/' }), null, 'même nom, autre extension : accepté');
+  assert.equal(C.addressProblem({ email: 'garage@gmail.com', website: 'https://garage.fr' }), null, 'messagerie gratuite : acceptée');
+  const base = { siret: '', naf: '', tpl: 'garage', city: 'LILLE', postal: '59000', address: '', created_on: '2024-01-01', dept: '59' };
+  P.importProspects(db, [{ ...base, siren: '940000001', name: 'RETIRE DEFINITIF' }, { ...base, siren: '940000002', name: 'RETIRE SITE RECENT' }]);
+  db.run("UPDATE prospects SET email='retire1@gmail.com', email_ok=1, site_flags='{}', status='new' WHERE siren='940000001'");
+  db.run("UPDATE prospects SET email='retire2@gmail.com', email_ok=1, site_flags='{}', status='new' WHERE siren='940000002'");
+  db.run("UPDATE campaigns SET status='canceled' WHERE status IN ('draft','approved')");
+  const old = C.createCampaign(db, { channel: 'email', depts: ['59'], size: 200 });
+  db.run("UPDATE campaign_items SET status='skipped', error='retiré par l''administrateur (30/11)' WHERE campaign_id=? AND to_addr='retire1@gmail.com'", old);
+  db.run("UPDATE campaign_items SET status='skipped', error='site récent déjà en place (contrôle avant envoi)' WHERE campaign_id=? AND to_addr='retire2@gmail.com'", old);
+  db.run("UPDATE campaigns SET status='approved' WHERE id=?", old);
+  db.run("UPDATE campaign_items SET status='sent' WHERE campaign_id=? AND status='ready'", old);
+  const id = C.createCampaign(db, { channel: 'email', depts: ['59'], size: 200 });
+  const to = db.all('SELECT to_addr FROM campaign_items WHERE campaign_id=?', id).map((x) => x.to_addr);
+  assert.ok(!to.includes('retire1@gmail.com'), 'retrait décidé (administrateur, vérification) : définitif');
+  assert.ok(to.includes('retire2@gmail.com'), 'retrait dû à l’ancienne règle « site récent » : reproposé');
+});

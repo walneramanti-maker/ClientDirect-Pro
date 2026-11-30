@@ -206,7 +206,7 @@ export function campaignPreview(db, log = console.log, only = null) {
   // Relances (J+4 et J+10) telles qu'elles partiront, pour la première entreprise de la liste
   { const p = db.one('SELECT p.* FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? ORDER BY p.potential DESC LIMIT 1', c.id);
     if (p) for (const step of [1, 2]) { const m = itemMessage(db, p, 'email', step); log(`Relance ${step === 1 ? '1 (J+4)' : '2 (J+10, dernière)'} (campagne ${c.id}, ${p.name}) — Objet : ${m.subject} ⏎ ${String(m.text).replace(/\r?\n/g, ' ⏎ ')}`); } }
-  if (c.status === 'draft') for (const m of db.all('SELECT p.name, p.city, i.to_addr, i.subject, i.message FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.status=\'ready\' AND i.campaign_id=? ORDER BY p.potential DESC LIMIT 40', c.id)) log(`Message complet (campagne ${c.id}, ${m.name}, ${m.city}) — À : ${c.status === 'draft' ? m.to_addr : mask(m.to_addr)} — Objet : ${m.subject} ⏎ ${String(m.message).replace(/\r?\n/g, ' ⏎ ').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (e) => mask(e))}`);
+  if (c.status === 'draft') for (const m of db.all('SELECT p.name, p.city, i.to_addr, i.subject, i.message FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.status=\'ready\' AND i.campaign_id=? ORDER BY p.potential DESC LIMIT 300', c.id)) log(`Message complet (campagne ${c.id}, ${m.name}, ${m.city}) — À : ${c.status === 'draft' ? m.to_addr : mask(m.to_addr)} — Objet : ${m.subject} ⏎ ${String(m.message).replace(/\r?\n/g, ' ⏎ ').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (e) => mask(e))}`);
 }
 
 /** MARK_INTERNAL=<site>[,<site>] : classe en compte interne (exclu des statistiques clients). Réversible depuis la fiche. */
@@ -891,5 +891,16 @@ export function regroupSmallDraft(db, log = console.log) {
   if (!c || c.n >= 30) return null;
   db.run("UPDATE campaigns SET status='canceled' WHERE id=?", c.id);
   log(`${c.name} (${c.n} entreprises, jamais présentée) annulée : elle sera refaite en grand avec les règles du 30/11`);
+  return c.id;
+}
+
+/** 30/11 : brouillon « Campagne n° 8 » (84 entreprises) refait après correction du ciblage (retraits définitifs, adresses fictives ou d'un autre domaine). Jamais présenté. */
+export function rebuildCampaign8(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='refonte_campagne8'")) return null;
+  db.run("INSERT INTO meta(k,v) VALUES('refonte_campagne8',?)", String(Date.now()));
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 8' AND status='draft' AND channel='email'"); if (!c) return null;
+  db.run("UPDATE campaigns SET status='canceled' WHERE id=?", c.id);
+  db.run("UPDATE campaigns SET status='canceled' WHERE status='draft' AND channel='email' AND name LIKE 'Préparée automatiquement%'");
+  log(`Campagne n° 8 (brouillon ${c.id}) annulée pour être refaite avec le ciblage corrigé`);
   return c.id;
 }

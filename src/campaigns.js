@@ -46,7 +46,7 @@ export function itemMessage(db, p, channel, step = 0) {
 
 /** Entreprises éligibles : à contacter, coordonnée présente pour le canal, ouvertes, pas déjà dans une campagne. */
 function eligibleSql({ channel, depts = [], tpls = [], minScore = 0, minPotential = 0 }) {
-  const w = ["p.status='new'", 'p.maps_closed=0', 'p.score>=?', 'p.potential>=?', "NOT EXISTS (SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE i.prospect_id=p.id AND c.status!='canceled' AND i.status IN ('ready','sent'))"];
+  const w = ["p.status='new'", 'p.maps_closed=0', 'p.score>=?', 'p.potential>=?', "NOT EXISTS (SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE i.prospect_id=p.id AND c.status!='canceled' AND (i.status IN ('ready','sent') OR (i.status='skipped' AND COALESCE(i.error,'') NOT LIKE 'site récent déjà en place%')))"];
   const a = [Number(minScore) || 0, Math.max(0, Math.min(100, Number(minPotential) || 0))];
   w.push(channel === 'email' ? 'p.email IS NOT NULL AND p.email_ok=1 AND p.bounced_at IS NULL' : 'p.phone IS NOT NULL'); // e-mail : adresse vérifiée (domaine qui reçoit le courrier), jamais en rebond
   const d = depts.filter((x) => DEPARTEMENTS[x]); if (d.length) { w.push(`p.dept IN (${d.map(() => '?').join(',')})`); a.push(...d); }
@@ -59,7 +59,7 @@ export const OUTREMER = ['971', '972', '973', '974', '976'];
 /** Grandes enseignes et réseaux (franchises) : ils ont déjà un site national ; on cible les indépendants. */
 export const FRANCHISE = /\b(EWIGO|AVIS|HERTZ|EUROPCAR|SIXT|ADA|RENT ?A ?CAR|CARRIER LOCATION|UCAR|SPEEDY|MIDAS|NORAUTO|FEU VERT|POINT S|EUROMASTER|VULCO|FIRST STOP|AD GARAGE|MOTRIO|EUROREPAR|FRANCK PROVOST|JEAN LOUIS DAVID|MOD'?S HAIR|AU BUREAU|RAPID PARE-?BRISE|ALBAX|DESSANGE|SAINT ALGUE|TCHIP|CAMILLE ALBANE|COIFF ?& ?CO|SPORTIFF|MCDONALD|BURGER KING|KFC|QUICK|DOMINO|SUBWAY|O'?TACOS|BUFFALO GRILL|COURTEPAILLE|DEL ARTE|FLUNCH|LA MIE CALINE|BRIOCHE DOREE|PAUL|CARGLASS|FRANCE PARE-?BRISE|MONDIAL PARE-?BRISE|ORPI|CENTURY 21|LAFORET|GUY HOQUET|ERA IMMOBILIER|STEPHANE PLAZA|SECURITAS|CASINO|CARREFOUR|LECLERC|INTERMARCHE|SUPER U|LIDL|ALDI|FRANPRIX|SPAR)\b/i;
 // Adresse qui n'est pas celle de l'entreprise : réseau ou groupe (domaine ou préfixe), plateforme de réservation, service RH
-export const NOT_OWN_EMAIL = /^(votre|your)[._-]?(adresse|email|mail|nom)@|@(urssaf|prestashop|districlubmedical)\.|(@(ewigo|avis|hertz|europcar|sixt|franckprovost|carrier|aplusglass|mousquetaires|delko|carglass|speedy|norauto|midas|feuvert|euromaster|vulco|pointsfrance|depiltech|saint-algue|saintalgue|tchip|groupe[a-z-]*|booksy|planity|treatwell|kiute|zenchef|thefork|lafourchette|doctolib|resalib)\.)|^(vulco|speedy|midas|norauto)[._-]|^(rh|recrutement|jobs?|candidature)@|^help\.|@(modshair|aubureau[a-z-]*)\.|^rpb[a-z0-9]*@|^(jean\.dupont|john\.doe|exemple|example|test|nom|prenom\.nom)@|-@|@ac-[a-z-]+\.fr$|\.local\.fr$|@(etre-visible|autobernard|agencycar)\.|^(president|presidence|mairie|secretariat)@|@[a-z0-9-]*(mairie|ville-|cc-|agglo|hopital|ch-)[a-z0-9-]*\./i;
+export const NOT_OWN_EMAIL = /^(votre|your)[._-]?(adresse|email|mail|nom)@|@(urssaf|prestashop|districlubmedical|inovie|webador|readymag|wix|wixsite|jimdo|site123|weebly|squarespace|godaddy|ionos|hostinger|o2switch)\.|(@(ewigo|avis|hertz|europcar|sixt|franckprovost|carrier|aplusglass|mousquetaires|delko|carglass|speedy|norauto|midas|feuvert|euromaster|vulco|pointsfrance|depiltech|saint-algue|saintalgue|tchip|groupe[a-z-]*|booksy|planity|treatwell|kiute|zenchef|thefork|lafourchette|doctolib|resalib)\.)|^(vulco|speedy|midas|norauto)[._-]|^(rh|recrutement|jobs?|candidature)@|^help\.|@(modshair|aubureau[a-z-]*)\.|^rpb[a-z0-9]*@|^(jean\.dupont|john\.doe|exemple|example|test|nom|prenom\.nom)@|-@|@ac-[a-z-]+\.fr$|\.local\.fr$|@(etre-visible|autobernard|agencycar)\.|^(president|presidence|mairie|secretariat)@|@[a-z0-9-]*(mairie|ville-|cc-|agglo|hopital|ch-)[a-z0-9-]*\./i;
 // Structures publiques, hospitalières, scolaires et associatives : jamais clientes d'un abonnement commercial
 export const PUBLIC_ENTITY = /^(COMMUNE|MAIRIE|VILLE D[EU']|CENTRE HOSPITALIER|CHU|CENTRE COMMUNAL|CCAS|ASSOCIATION|ASS |COLLEGE|LYCEE|ECOLE|SYNDICAT|COMMUNAUTE|DEPARTEMENT|REGION|COLLECTIVITE|ETABLISSEMENT PUBLIC|OFFICE|SERVICE)\b/i;
 const FREE_MAIL = /@(gmail|googlemail|hotmail|outlook|live|yahoo|orange|wanadoo|free|sfr|neuf|laposte|icloud|me|aol|gmx|bbox|numericable|msn)\./i;
@@ -69,7 +69,20 @@ const FREE_MAIL = /@(gmail|googlemail|hotmail|outlook|live|yahoo|orange|wanadoo|
  * (adresse du site connue ou e-mail sur son propre nom de domaine) n'est retenue qu'une fois ce site lu et analysé.
  * Renvoie le motif d'exclusion ; « à vérifier » signifie : attendre l'analyse gratuite du site (siteAuditPass).
  */
+const label = (host) => { const parts = String(host || '').toLowerCase().replace(/^www\./, '').split('.'); return parts.length >= 2 ? parts[parts.length - 2] : parts[0] || ''; };
+/** Adresse fictive, ou adresse sur un nom de domaine différent du site de l'entreprise (éditeur de site, réseau, autre société). */
+export function addressProblem(p) {
+  const e = String(p.email || '').toLowerCase().trim();
+  if (!e) return null; // pas d'adresse (appels, SMS) : rien à contrôler ici
+  if (/%[0-9a-f]{2}|\s|@(domaine|domain|example|exemple|email|mail|votredomaine|monsite)\.(com|fr)$/.test(e)) return 'adresse fictive ou mal formée';
+  const dom = e.split('@')[1] || '';
+  if (!p.website || FREE_MAIL.test(e)) return null;
+  let host = ''; try { host = new URL(/^https?:/i.test(p.website) ? p.website : `https://${p.website}`).hostname; } catch { return null; }
+  if (isPlatform(`https://${host}`)) return null;
+  return label(dom) && label(host) && label(dom) !== label(host) ? 'adresse sur un autre domaine que le site de l’entreprise' : null;
+}
 export function siteBlocker(p) {
+  const ap = addressProblem(p); if (ap) return ap;
   let f = {}; try { f = JSON.parse(p.site_flags || '{}') || {}; } catch { f = {}; }
   if (f.booking) return 'réservation déjà proposée sur son site';
   if (p.site_status === 'récent' && f.quote) return 'site récent avec demande de devis déjà en place'; // récent sans réservation ni devis : ciblé (directive du 30/11)
@@ -95,7 +108,7 @@ export function createCampaign(db, { name, channel, depts = [], tpls = [], minSc
   size = Math.max(1, Math.min(MAX_CAMPAIGN, Math.floor(Number(size) || 0)));
   const q = eligibleSql({ channel, depts, tpls, minScore, minPotential });
   // Jamais deux fois la même adresse : ni dans cette campagne, ni déjà présente dans une autre campagne en cours ou passée
-  const used = new Set(db.all("SELECT LOWER(i.to_addr) a FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status!='canceled' AND c.channel='email' AND i.to_addr IS NOT NULL AND i.status IN ('ready','sent')").map((r) => r.a)); // un retrait passé (ciblage, vérification) ne bannit pas l'entreprise pour toujours ; jamais deux envois à la même adresse
+  const used = new Set(db.all("SELECT LOWER(i.to_addr) a FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status!='canceled' AND c.channel='email' AND i.to_addr IS NOT NULL AND (i.status IN ('ready','sent') OR (i.status='skipped' AND COALESCE(i.error,'') NOT LIKE 'site récent déjà en place%'))").map((r) => r.a)); // un retrait passé (ciblage, vérification) ne bannit pas l'entreprise pour toujours ; jamais deux envois à la même adresse
   const rows0 = db.all(`SELECT p.* FROM prospects p WHERE ${q.where} ORDER BY p.potential DESC, p.score DESC, p.id LIMIT ?`, ...q.args, balance ? 5000 : size * 2).filter((p) => !isSuppressed(db, p))
     .filter((p) => !isFranchise(p) && !siteBlocker(p))
     .filter((p) => { if (channel !== 'email') return true; const k = String(p.email || '').toLowerCase(); if (!k || used.has(k)) return false; used.add(k); return true; });
