@@ -28,7 +28,9 @@ test('ciblage : site non analysé, réservation déjà en ligne, site récent ou
   const r = await E.siteAuditPass(db, { fetchPage: async (u) => pages[u] || '' });
   assert.equal(r.lus, 3); assert.equal(r.reservation, 1); assert.equal(r.injoignables, 1, 'site qui répond sans page lisible : injoignable');
   assert.equal(C.siteBlocker(one('910000001')), 'réservation déjà proposée sur son site');
-  assert.equal(C.siteBlocker(one('910000002')), 'site récent déjà en place');
+  assert.equal(C.siteBlocker(one('910000002')), null, 'site récent sans réservation ni devis : ciblé (directive du 30/11)');
+  db.run("UPDATE prospects SET site_flags=? WHERE siren='910000002'", JSON.stringify({ status: 'récent', booking: false, quote: true }));
+  assert.equal(C.siteBlocker(one('910000002')), 'site récent avec demande de devis déjà en place');
   assert.equal(C.siteBlocker(one('910000003')), 'site déclaré mais injoignable');
   assert.equal(C.siteBlocker(one('910000004')), null, 'site vieillissant sans réservation : présentable');
   assert.equal(one('910000004').website, 'https://ancien-garage.fr', 'site déduit de l’adresse e-mail et enregistré');
@@ -111,7 +113,7 @@ test('envois : le territoire en retard (Outre-mer ou métropole) passe en premie
   db.run("UPDATE prospects SET email='metro930@gmail.com', email_ok=1, site_flags='{}', status='new' WHERE siren='930000001'");
   db.run("UPDATE prospects SET email='cayenne930@gmail.com', email_ok=1, site_flags='{}', status='new' WHERE siren='930000002'");
   db.run("UPDATE campaigns SET status='canceled' WHERE status IN ('draft','approved')");
-  const id = C.createCampaign(db, { channel: 'email', depts: ['59', '973'], size: 5 });
+  const id = C.createCampaign(db, { channel: 'email', depts: ['59', '973'], size: 100 });
   db.run("UPDATE campaign_items SET status='skipped' WHERE campaign_id=? AND to_addr NOT IN ('metro930@gmail.com','cayenne930@gmail.com')", id);
   db.run("UPDATE campaigns SET status='approved', approved_at=1 WHERE id=?", id);
   db.run("DELETE FROM meta WHERE k='campaign_last_send'");
@@ -121,4 +123,17 @@ test('envois : le territoire en retard (Outre-mer ou métropole) passe en premie
   const total = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE step=0').n;
   // Outre-mer pas en avance (égalité ou retard) : l'entreprise de Cayenne est servie en premier
   assert.equal(to[0], 'cayenne930@gmail.com', `envoyé à ${to[0]} (Outre-mer ${domSent}/${total})`);
+});
+
+test('plafond d’envoi progressif : +10 par jour si la délivrabilité est bonne, retour à 40 si les rebonds dépassent 5 %', () => {
+  db.run("DELETE FROM meta WHERE k='campaign_cap'"); db.run('DELETE FROM campaign_sends');
+  const day = (d) => Date.parse(`2026-12-${String(d).padStart(2, '0')}T12:00:00Z`);
+  assert.equal(C.dailyCap(db, day(2)), 40, 'départ à 40');
+  const item = db.one("SELECT id FROM campaign_items LIMIT 1").id;
+  for (let i = 0; i < 40; i++) db.run('INSERT INTO campaign_sends(item_id,step,sent_at) VALUES(?,0,?)', item, day(2) + i * 60e3);
+  assert.equal(C.dailyCap(db, day(3)), 50, 'plafond utilisé, aucun rebond : 50');
+  assert.equal(C.dailyCap(db, day(3) + 3600e3), 50, 'calculé une fois par jour');
+  for (let i = 0; i < 10; i++) db.run("UPDATE prospects SET bounced_at=? WHERE id=(SELECT id FROM prospects WHERE bounced_at IS NULL LIMIT 1)", day(3));
+  assert.equal(C.dailyCap(db, day(4)), 40, 'rebonds > 5 % : retour au plafond de départ');
+  assert.ok(C.gapMinutes(40) === 8 && C.gapMinutes(150) === 6, 'espacement adapté au plafond');
 });

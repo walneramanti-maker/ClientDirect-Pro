@@ -32,7 +32,7 @@ Restrictions toujours obligatoires :
 - aucune nouvelle dépense, aucun nouvel abonnement payant, aucune activation de fonctionnalité payante ;
 - aucune modification des tarifs ni des conditions commerciales ;
 - aucun nouveau message commercial sans validation préalable du propriétaire (messages complets, demandes regroupées) ;
-- jamais plus de 40 e-mails par jour ;
+- plafond d'envoi progressif uniquement (voir « Prospection à grande échelle ») : départ à 40 par jour, jamais au-delà de 150 ;
 - aucune suppression de données importantes.
 
 Les autorisations techniques correspondantes sont dans `.claude/settings.json` (actions courantes uniquement, rien qui crée un service payant).
@@ -41,7 +41,7 @@ Les autorisations techniques correspondantes sont dans `.claude/settings.json` (
 
 1. **Autonomie** : exécuter tout de suite les actions gratuites autorisées ; corriger les causes profondes ; un test de non-régression par problème corrigé ; vérifier en production avant de déclarer terminé ; une validation en attente ne bloque jamais le reste ; décisions regroupées ; protections de sécurité respectées.
 2. **Objectif** : inscriptions réelles, abonnements payants, revenus récurrents. Le nombre d'entreprises recensées n'est pas un résultat. Suivi quotidien : contactées, réponses, démonstrations ouvertes par des humains, inscriptions, essais, abonnements.
-3. **Prospection** : 50 % métropole / 50 % Outre-mer, Guyane renforcée, secteurs variés ; identité, activité, site et coordonnées vérifiés ; mauvais ciblages écartés avant préparation ; campagnes préparées en continu ; **un seul dossier quotidien** des campagnes à valider avec les messages complets ; campagnes validées exécutées sans interruption ; 40 e-mails/jour, horaires locaux, oppositions et règles de prospection ; les partenaires ne prennent pas systématiquement la place des prospects (créneaux libres seulement au-delà d'un envoi sur trois).
+3. **Prospection** : 50 % métropole / 50 % Outre-mer, Guyane renforcée, secteurs variés ; identité, activité, site et coordonnées vérifiés ; mauvais ciblages écartés avant préparation ; campagnes préparées en continu ; **un seul dossier quotidien** des campagnes à valider avec les messages complets ; campagnes validées exécutées sans interruption ; plafond progressif 40 → 150 e-mails/jour, horaires locaux, oppositions et règles de prospection ; les partenaires ne prennent pas systématiquement la place des prospects (créneaux libres seulement au-delà d'un envoi sur trois).
 4. **Délivrabilité et conversion** : contrôle automatique de la délivrabilité, des rebonds, des liens de démonstration et du parcours d'inscription ; campagne sans résultat = analyse des causes et améliorations proposées ; parcours vérifié sur téléphone, tablette et ordinateur ; humains, robots et tests internes jamais confondus.
 5. **Offre validée** : essai 14 jours sans carte ; mise en service offerte aux 10 premiers clients payants (décompte fiable, y compris paiements simultanés) ; tarifs mensuels inchangés ; engagement 12 mois à la souscription. Cohérence vérifiée sur pages, démonstrations, messages, CGV et Stripe.
 6. **Marketing** : canaux gratuits (référencement, réseaux sociaux, partenariats, démonstrations, contenus métiers) ; publications Facebook, Instagram, TikTok préparées ; vidéos publicitaires (45-60 s et 15-20 s, verticales, sous-titrées, captures réelles, musique libre, offre de lancement, clientdirectpro.fr visible) présentées pour validation avant publication ; aucun crédit payant.
@@ -49,6 +49,15 @@ Les autorisations techniques correspondantes sont dans `.claude/settings.json` (
 8. **Surveillance** : mécanismes automatiques du serveur ; correction automatique quand c'est gratuit, sûr et autorisé ; **alerte immédiate** au propriétaire pour une opportunité commerciale réelle, un paiement reçu, un incident critique ou une décision indispensable ; tout le reste dans le bilan quotidien.
 9. **Finances** : aucune dépense, aucun abonnement, aucun achat de crédits, aucune API payante, aucune modification des tarifs ou conditions, aucune nouvelle campagne sans validation des messages complets.
 10. **Comptes rendus** : présenter des résultats obtenus, des preuves et les seuls blocages qui exigent le propriétaire — jamais une simple liste d'intentions.
+
+# Prospection à grande échelle (directive du propriétaire, 30/11/2026)
+
+- But : plusieurs centaines d'entreprises contactées par semaine, puis plusieurs milliers par mois si les conditions techniques et réglementaires le permettent. Priorité aux futurs clients payants, avant les partenaires.
+- Qualifier en continu les entreprises recensées (recherche gratuite des sites et des adresses, analyse des sites, OpenStreetMap) et étendre la recherche à toute la France et à l'Outre-mer.
+- Exploiter toutes les adresses professionnelles vérifiées et pertinentes : sans site, site ancien, ou site récent sans réservation ni demande de devis en ligne. Une entreprise retirée une fois (vérification, ciblage) peut être reproposée ; jamais deux envois à la même adresse ; oppositions définitives.
+- Plafond d'envoi progressif automatique : 40 par jour au départ, +10 par jour si rebonds < 3 % et oppositions < 2 % sur 7 jours et si le plafond de la veille a servi, jusqu'à 150 au maximum (une seule boîte d'envoi gratuite) ; retour immédiat à 40 si rebonds > 5 % ou oppositions > 3 %. Espacement adapté (8 à 5 minutes).
+- Campagnes regroupées (jusqu'à 300 entreprises par dossier) pour une validation en une seule fois ; nouveau modèle d'e-mail et offre de lancement ; validation des messages complets toujours obligatoire.
+- Règles B2B : adresses professionnelles publiques, identité de l'expéditeur, lien et réponse STOP, oppositions respectées, aucune dépense.
 
 # Mode exploitation (décision du propriétaire du 29/11/2026)
 

@@ -86,7 +86,7 @@ export const config = {
   geoApi: env.GEO_API || 'https://geo.api.gouv.fr',
   osmEnrich: env.OSM_ENRICH ? env.OSM_ENRICH !== '0' : env.NODE_ENV !== 'test',
   // Plusieurs serveurs publics : le principal (overpass-api.de) est souvent saturé
-  overpassApis: (env.OVERPASS_API || 'https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.private.coffee/api/interpreter,https://overpass-api.de/api/interpreter').split(',').map((x) => x.trim()).filter(Boolean),
+  overpassApis: (env.OVERPASS_API || 'https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.private.coffee/api/interpreter,https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://lz4.overpass-api.de/api/interpreter,https://z.overpass-api.de/api/interpreter').split(',').map((x) => x.trim()).filter(Boolean),
   // Délai minimal entre deux appels Firecrawl (offre gratuite : nombre de requêtes par minute limité)
   // Serveur gratuit Render : mise en veille après 15 min sans visite, ce qui arrête les tâches automatiques.
   // Un appel à /health toutes les 10 min le garde éveillé (inutile en production : l'offre payante ne dort pas).
@@ -102,6 +102,7 @@ export const config = {
   // Envoi des campagnes validées par la boîte e-mail du domaine. Désactivé tant que CAMPAIGN_SENDING n'est pas « on ».
   campaignSending: env.CAMPAIGN_SENDING === 'on',
   campaignDailyMax: num(env.CAMPAIGN_DAILY_MAX, 40),
+  campaignDailyCeiling: num(env.CAMPAIGN_DAILY_CEILING, 150), // plafond progressif (directive du 30/11) : jamais au-delà, même si tout va bien
   campaignGapMin: num(env.CAMPAIGN_GAP_MIN, 8),
   // Lecture des réponses (même boîte, lecture seule). Par défaut, mêmes identifiants que l'envoi SMTP.
   imap: { host: env.IMAP_HOST || '', port: num(env.IMAP_PORT, 993), secure: env.IMAP_SECURE !== '0', user: env.IMAP_USER || env.SMTP_USER || '', pass: env.IMAP_PASS || env.SMTP_PASS || '' },

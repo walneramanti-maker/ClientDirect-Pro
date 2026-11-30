@@ -46,7 +46,7 @@ export function itemMessage(db, p, channel, step = 0) {
 
 /** Entreprises éligibles : à contacter, coordonnée présente pour le canal, ouvertes, pas déjà dans une campagne. */
 function eligibleSql({ channel, depts = [], tpls = [], minScore = 0, minPotential = 0 }) {
-  const w = ["p.status='new'", 'p.maps_closed=0', 'p.score>=?', 'p.potential>=?', "NOT EXISTS (SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE i.prospect_id=p.id AND c.status!='canceled')"];
+  const w = ["p.status='new'", 'p.maps_closed=0', 'p.score>=?', 'p.potential>=?', "NOT EXISTS (SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE i.prospect_id=p.id AND c.status!='canceled' AND i.status IN ('ready','sent'))"];
   const a = [Number(minScore) || 0, Math.max(0, Math.min(100, Number(minPotential) || 0))];
   w.push(channel === 'email' ? 'p.email IS NOT NULL AND p.email_ok=1 AND p.bounced_at IS NULL' : 'p.phone IS NOT NULL'); // e-mail : adresse vérifiée (domaine qui reçoit le courrier), jamais en rebond
   const d = depts.filter((x) => DEPARTEMENTS[x]); if (d.length) { w.push(`p.dept IN (${d.map(() => '?').join(',')})`); a.push(...d); }
@@ -72,7 +72,7 @@ const FREE_MAIL = /@(gmail|googlemail|hotmail|outlook|live|yahoo|orange|wanadoo|
 export function siteBlocker(p) {
   let f = {}; try { f = JSON.parse(p.site_flags || '{}') || {}; } catch { f = {}; }
   if (f.booking) return 'réservation déjà proposée sur son site';
-  if (p.site_status === 'récent') return 'site récent déjà en place';
+  if (p.site_status === 'récent' && f.quote) return 'site récent avec demande de devis déjà en place'; // récent sans réservation ni devis : ciblé (directive du 30/11)
   if (p.site_status === 'injoignable') return 'site déclaré mais injoignable';
   const hasSite = (p.website && !isPlatform(/^https?:/i.test(p.website) ? p.website : `https://${p.website}`)) || (/@/.test(p.email || '') && !FREE_MAIL.test(p.email));
   if (hasSite && !p.site_flags) return 'à vérifier';
@@ -95,7 +95,7 @@ export function createCampaign(db, { name, channel, depts = [], tpls = [], minSc
   size = Math.max(1, Math.min(MAX_CAMPAIGN, Math.floor(Number(size) || 0)));
   const q = eligibleSql({ channel, depts, tpls, minScore, minPotential });
   // Jamais deux fois la même adresse : ni dans cette campagne, ni déjà présente dans une autre campagne en cours ou passée
-  const used = new Set(db.all("SELECT LOWER(i.to_addr) a FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status!='canceled' AND c.channel='email' AND i.to_addr IS NOT NULL").map((r) => r.a));
+  const used = new Set(db.all("SELECT LOWER(i.to_addr) a FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status!='canceled' AND c.channel='email' AND i.to_addr IS NOT NULL AND i.status IN ('ready','sent')").map((r) => r.a)); // un retrait passé (ciblage, vérification) ne bannit pas l'entreprise pour toujours ; jamais deux envois à la même adresse
   const rows0 = db.all(`SELECT p.* FROM prospects p WHERE ${q.where} ORDER BY p.potential DESC, p.score DESC, p.id LIMIT ?`, ...q.args, balance ? 5000 : size * 2).filter((p) => !isSuppressed(db, p))
     .filter((p) => !isFranchise(p) && !siteBlocker(p))
     .filter((p) => { if (channel !== 'email') return true; const k = String(p.email || '').toLowerCase(); if (!k || used.has(k)) return false; used.add(k); return true; });
@@ -143,6 +143,34 @@ function businessHours(p, now) {
 export const brevoRelay = (host) => /(^|\.)brevo\.com$|sendinblue/i.test(String(host || ''));
 export function sendingReady() { const s = config.smtp; return config.campaignSending && !!(s.host && s.user && s.pass && s.from) && !brevoRelay(s.host); }
 export function sentToday(db, now = Date.now()) { const d0 = now - (now % 864e5); return db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=?', d0).n + db.one("SELECT COUNT(*) n FROM partner_outreach WHERE status='sent' AND sent_at>=?", d0).n; }
+/**
+ * Plafond quotidien progressif (directive du propriétaire du 30/11) : départ à CAMPAIGN_DAILY_MAX (40), +10 par jour tant que
+ * la délivrabilité est bonne (rebonds < 3 % et oppositions < 2 % sur 7 jours) et que le plafond de la veille a servi,
+ * jusqu'à CAMPAIGN_DAILY_CEILING (150). Rebonds > 5 % ou oppositions > 3 % : retour immédiat au plafond de départ.
+ * Recalculé une fois par jour ; l'historique est journalisé.
+ */
+export function dailyCap(db, now = Date.now()) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const st = (() => { try { return JSON.parse(db.one("SELECT v FROM meta WHERE k='campaign_cap'")?.v || 'null'); } catch { return null; } })();
+  if (st?.day === day) return st.cap;
+  const floor = config.campaignDailyMax, ceil = Math.max(floor, config.campaignDailyCeiling);
+  const prev = st?.cap || floor; const w0 = now - 7 * 864e5; const y0 = now - (now % 864e5) - 864e5;
+  const sends7 = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=?', w0).n;
+  const bounces7 = db.one('SELECT COUNT(*) n FROM prospects WHERE bounced_at>=?', w0).n;
+  const optouts7 = db.one("SELECT COUNT(*) n FROM contacts WHERE outcome='opposition' AND created_at>=?", w0).n;
+  const sentYesterday = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=? AND sent_at<?', y0, y0 + 864e5).n + db.one("SELECT COUNT(*) n FROM partner_outreach WHERE status='sent' AND sent_at>=? AND sent_at<?", y0, y0 + 864e5).n;
+  const br = sends7 ? bounces7 / sends7 : 0, orr = sends7 ? optouts7 / sends7 : 0;
+  let cap = prev; let why = 'inchangé';
+  if (sends7 >= 20 && (br > 0.05 || orr > 0.03)) { cap = floor; why = `délivrabilité à surveiller (rebonds ${(br * 100).toFixed(1)} %, oppositions ${(orr * 100).toFixed(1)} %) : retour au plafond de départ`; recordIncident(db, { kind: 'campagne', severity: 'warning', message: `Plafond d'envoi ramené à ${floor} : ${why}` }); }
+  else if (br < 0.03 && orr < 0.02 && sentYesterday >= Math.floor(prev * 0.8)) { cap = Math.min(ceil, prev + 10); why = cap > prev ? 'délivrabilité bonne et plafond utilisé : +10' : 'plafond maximal atteint'; }
+  else why = sentYesterday < Math.floor(prev * 0.8) ? 'plafond de la veille non utilisé : pas de hausse' : 'rebonds ou oppositions au-dessus du seuil de hausse';
+  cap = Math.max(floor, Math.min(ceil, cap));
+  db.run("INSERT INTO meta(k,v) VALUES('campaign_cap',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", JSON.stringify({ day, cap, why, sends7, bounces7, optouts7, sentYesterday }));
+  console.log(`Plafond d'envoi du jour : ${cap} (${why} ; 7 j : ${sends7} envois, ${bounces7} rebonds, ${optouts7} oppositions ; veille : ${sentYesterday})`);
+  return cap;
+}
+/** Espacement adapté au plafond : 8 min à 40 envois par jour, jusqu'à 5 min au plafond maximal (fenêtre de 9 h à 18 h dans 4 fuseaux). */
+export const gapMinutes = (cap) => Math.min(config.campaignGapMin, Math.max(5, Math.floor(900 / Math.max(1, cap))));
 /** Une relance s'arrête dès que l'entreprise a répondu, s'est opposée, s'est inscrite, a refusé ou si l'adresse est invalide. */
 const FOLLOWUP_OK = "p.status IN ('contacted','demo') AND p.replied_at IS NULL AND p.bounced_at IS NULL AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.prospect_id=p.id AND t.status!='demo')";
 /**
@@ -152,9 +180,9 @@ const FOLLOWUP_OK = "p.status IN ('contacted','demo') AND p.replied_at IS NULL A
  */
 export async function sendNext(db, { now = Date.now(), send = sendMail } = {}) {
   if (!sendingReady()) return { skipped: 'envoi désactivé' };
-  if (sentToday(db, now) >= config.campaignDailyMax) return { skipped: 'plafond quotidien' };
+  const cap = dailyCap(db, now); if (sentToday(db, now) >= cap) return { skipped: 'plafond quotidien' };
   const last = Number(db.one("SELECT v FROM meta WHERE k='campaign_last_send'")?.v || 0);
-  if (now - last < config.campaignGapMin * 60e3) return { skipped: 'espacement' };
+  if (now - last < gapMinutes(cap) * 60e3) return { skipped: 'espacement' };
   const base = "SELECT i.*, p.name, p.postal, p.siren, p.status pstatus FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id JOIN prospects p ON p.id=i.prospect_id WHERE c.status='approved' AND c.channel='email'";
   // Relances qui ne sont plus d'actualité : arrêtées définitivement
   db.run(`UPDATE campaign_items SET next_at=NULL WHERE status='sent' AND next_at IS NOT NULL AND prospect_id IN (SELECT p.id FROM prospects p WHERE NOT (${FOLLOWUP_OK}))`);
@@ -228,7 +256,7 @@ export function prepareDrafts(db, now = Date.now()) {
   // Une entreprise n'est que dans une campagne à la fois : l'e-mail d'abord (envoi et relances automatiques),
   // les appels pour les entreprises de potentiel A joignables seulement par téléphone
   const plans = [
-    { channel: 'email', minPotential: 0, size: 30, balance: true, label: 'e-mails, métropole et Outre-mer' },
+    { channel: 'email', minPotential: 0, size: 300, balance: true, label: 'e-mails, métropole et Outre-mer' },
     { channel: 'appel', minPotential: 75, size: 300, label: 'appels, potentiel A' }
   ];
   const out = {};
@@ -271,9 +299,9 @@ export async function mxCheck(email, resolveMx = null) {
  */
 export async function sendPartnerNext(db, { now = Date.now(), send = sendMail, resolveMx = null, libre = false } = {}) {
   if (!sendingReady()) return { skipped: 'envoi désactivé' };
-  if (sentToday(db, now) >= config.campaignDailyMax) return { skipped: 'plafond quotidien' };
+  const cap = dailyCap(db, now); if (sentToday(db, now) >= cap) return { skipped: 'plafond quotidien' };
   const last = Number(db.one("SELECT v FROM meta WHERE k='campaign_last_send'")?.v || 0);
-  if (now - last < config.campaignGapMin * 60e3) return { skipped: 'espacement' };
+  if (now - last < gapMinutes(cap) * 60e3) return { skipped: 'espacement' };
   // Un envoi sur trois au plus pour les partenaires tant que des campagnes de prospection attendent : ni l'un ni l'autre n'est repoussé indéfiniment
   const d0 = now - (now % 864e5); const pToday = db.one("SELECT COUNT(*) n FROM partner_outreach WHERE status='sent' AND sent_at>=?", d0).n;
   // libre : aucun message de prospection n'est envoyable à cette heure (heures locales, sites en cours de vérification) : le créneau ne reste pas vide
