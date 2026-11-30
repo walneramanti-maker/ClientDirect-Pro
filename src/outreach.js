@@ -119,7 +119,7 @@ export function sequenceEmail(p, { name, demoUrl, token, stopUrl, step = 0 }) {
     const nl = needLine(p);
     return {
       subject: T.subject(name),
-      text: `Bonjour,\n\n${T.need}${nl ? ` ${nl}` : ''}\n\nJ'ai préparé gratuitement un exemple de site pour ${name} (démonstration non officielle, lien personnel, non référencée sur Google) :\n${demoUrl}\n\n${Cl} pourraient y ${T.does[0]} et ${T.does[1]}. Chaque demande vous arriverait directement sur votre téléphone.\n\n${essai} Vous pouvez l'activer depuis cette même page.\n${planLine(p, false)}\n\nUne question, ou une présentation de 10 minutes par téléphone ou en visio ? Répondez simplement à ce message.\n\nBien cordialement,\n${shortFooter(stopUrl)}`
+      text: `Bonjour,\n\n${T.need}${nl ? ` ${nl}` : ''}\n\nJ'ai préparé gratuitement un exemple de site pour ${name} (démonstration non officielle, lien personnel, non référencée sur Google) :\n${demoUrl}\n\n${Cl} pourraient y :\n- ${T.does[0]}\n- ${T.does[1]}\nChaque demande vous arrive directement sur votre téléphone, même pendant que vous travaillez.\n\n${essai} Le site s'active en 2 minutes depuis cette même page.\n${planLine(p, false)}\n\nUne question, ou une présentation de 10 minutes par téléphone ou en visio ? Répondez simplement à ce message.\n\nBien cordialement,\n${shortFooter(stopUrl)}`
     };
   }
   if (step === 1) {

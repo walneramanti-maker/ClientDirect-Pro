@@ -334,9 +334,18 @@ export function siteMatches(html, p) {
   return (!!p.postal && h.includes(p.postal)) || (city.length >= 4 && h.replace(/[^a-z0-9]+/g, ' ').includes(city));
 }
 export async function guessSitePass(db, { max = 240, now = Date.now(), fetchPage = fetchPublic, parallel = 8 } = {}) {
-  const r = { checked: 0, found: 0, outremer: 0, trouvesOutremer: 0 };
-  const rows = db.all(`SELECT id, name, city, postal, dept FROM prospects WHERE (website IS NULL OR website='') AND (email IS NULL OR email='') AND status='new'
-    AND id NOT IN (SELECT CAST(substr(k, 12) AS INTEGER) FROM meta WHERE k LIKE 'guess_site_%') ORDER BY (dept IN ('971','972','973','974','976')) DESC, potential DESC LIMIT ?`, max);
+  const r = { checked: 0, found: 0, outremer: 0, trouvesOutremer: 0, parTerritoire: {} };
+  // Tous les territoires en parallèle (une part par territoire d'Outre-mer, la Guyane en plus grande part, puis la métropole),
+  // et, en Guyane, les communes prioritaires d'abord (Saint-Laurent-du-Maroni, Mana, Cayenne, Matoury, Kourou, Rémire-Montjoly)
+  const base = `SELECT id, name, city, postal, dept FROM prospects WHERE (website IS NULL OR website='') AND (email IS NULL OR email='') AND status='new'
+    AND id NOT IN (SELECT CAST(substr(k, 12) AS INTEGER) FROM meta WHERE k LIKE 'guess_site_%')`;
+  const parts = [['973', 0.25], ['971', 0.15], ['972', 0.15], ['974', 0.15], ['976', 0.1]];
+  let rows = [];
+  for (const [d, share] of parts) rows.push(...db.all(`${base} AND dept=? ORDER BY CASE WHEN postal IN ('97320','97360','97300','97351','97310','97354') THEN 0 ELSE 1 END, potential DESC LIMIT ?`, d, Math.round(max * share)));
+  rows.push(...db.all(`${base} AND dept NOT IN ('971','972','973','974','976') ORDER BY potential DESC LIMIT ?`, max - rows.length));
+  // Mélange des territoires dans la file de travail : chacun avance en même temps
+  const byDept = {}; for (const x of rows) (byDept[x.dept] ||= []).push(x);
+  rows = []; for (let i = 0, more = true; more; i++) { more = false; for (const k of Object.keys(byDept)) if (byDept[k][i]) { rows.push(byDept[k][i]); more = true; } }
   // Plusieurs entreprises testées en parallèle (requêtes simples et gratuites ; 8 à la fois au plus)
   const queue = rows.slice(); const dom = (p) => ['971', '972', '973', '974', '976'].includes(p.dept);
   const worker = async () => { for (let p = queue.shift(); p; p = queue.shift()) await one(p); };
@@ -344,7 +353,7 @@ export async function guessSitePass(db, { max = 240, now = Date.now(), fetchPage
     r.checked++; if (dom(p)) r.outremer++; db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `guess_site_${p.id}`, String(now));
     for (const url of siteCandidates(p)) {
       const html = await fetchPage(url).catch(() => ''); if (!html) continue;
-      if (siteMatches(html, p) && !isPlatform(url)) { db.run("UPDATE prospects SET website=?, contact_source=COALESCE(contact_source,'site_retrouve') WHERE id=? AND (website IS NULL OR website='')", url, p.id); if (dom(p)) r.trouvesOutremer++; r.found++; break; }
+      if (siteMatches(html, p) && !isPlatform(url)) { db.run("UPDATE prospects SET website=?, contact_source=COALESCE(contact_source,'site_retrouve') WHERE id=? AND (website IS NULL OR website='')", url, p.id); if (dom(p)) r.trouvesOutremer++; r.found++; r.parTerritoire[p.dept] = (r.parTerritoire[p.dept] || 0) + 1; break; }
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, parallel) }, worker));
