@@ -962,3 +962,25 @@ export function removeCommitmentFromPending(db, log = console.log) {
   log(`Sans engagement : ${n} e-mail(s) en attente mis en cohérence ; mentions « engagement de 12 mois » restantes : ${reste}`);
   return n;
 }
+
+/** Suite du 30/11 : formulations plus anciennes de l'engagement dans les messages en attente (e-mails, appels, SMS). Une seule fois. */
+export function removeCommitmentVariants(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='sans_engagement_variantes'")) return null;
+  const rules = [
+    [/,? ?avec (un )?engagement de 12 mois seulement si vous continuez après l[’']essai/g, ', sans engagement'],
+    [/,? ?avec (un )?engagement de 12 mois/g, ', sans engagement'],
+    [/ et (un )?engagement de 12 mois/g, ', sans engagement'],
+    [/,? ?engagement de 12 mois/g, ', sans engagement'],
+    [/Engagement de 12 mois/g, 'Sans engagement'],
+  ];
+  let n = 0; const exemples = [];
+  for (const it of db.all("SELECT id, message FROM campaign_items WHERE status='ready' AND message LIKE '%ngagement de 12 mois%'")) {
+    let m = it.message; for (const [re, b] of rules) m = m.replace(re, b);
+    if (m !== it.message) { db.run('UPDATE campaign_items SET message=? WHERE id=?', m, it.id); n++; }
+  }
+  for (const it of db.all("SELECT message FROM campaign_items WHERE status='ready' AND message LIKE '%12 mois%' LIMIT 3")) exemples.push((/.{0,80}12 mois.{0,40}/s.exec(it.message) || [''])[0]);
+  const reste = db.one("SELECT COUNT(*) n FROM campaign_items WHERE status='ready' AND message LIKE '%12 mois%'").n;
+  db.run("INSERT INTO meta(k,v) VALUES('sans_engagement_variantes',?)", String(Date.now()));
+  log(`Sans engagement (variantes) : ${n} message(s) corrigé(s) ; mentions « 12 mois » restantes : ${reste} ${JSON.stringify(exemples)}`);
+  return n;
+}
