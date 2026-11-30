@@ -58,3 +58,8 @@ test('réponse d’un partenaire contacté : alerte immédiate à l’administra
   const n = db.one("SELECT payload FROM outbox WHERE template='admin_prospect_reply' ORDER BY id DESC LIMIT 1");
   assert.match(n.payload, /Partenaire : Cabinet Test/);
 });
+
+test('validation du 30/11 : sans campagne n° 6 rien ne se passe (démarrage non retardé)', async () => {
+  const B = await import('../src/bootops.js');
+  assert.equal(await B.approveCampaign6AndGuyanePartners(db, { resolveMx: async () => { throw new Error('ne doit pas être appelé'); } }, () => {}), null);
+});

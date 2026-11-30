@@ -778,3 +778,42 @@ export function verifyCampaign6Sites(db, log = console.log) {
   log(`Campagne n° 6 : ${out.length} retrait(s) après vérification des sites ${JSON.stringify(out)}`);
   return out.length;
 }
+
+/**
+ * Validation de l'administrateur du 30/11 : campagne n° 6 telle que présentée (8 e-mails, liste fermée) et 17 nouveaux partenaires
+ * de Guyane (message déjà validé, ville adaptée). Destinataires vérifiés (serveur de messagerie) avant validation. Une seule fois.
+ */
+const C6_VALIDES = ['jrnmicroentreprise@gmail.com', 'sasmiovangnatilera@gmail.com', 'garage-alonzo@orange.fr', 'auto.eclair@orange.fr', 'hydrant.oi@hotmail.com', 'mirail53@free.fr', 'restaurantcotejardin@orange.fr', 'boubou38500@live.fr'];
+export async function approveCampaign6AndGuyanePartners(db, { resolveMx = null, now = Date.now() } = {}, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne6_partenaires2_valides'")) return null;
+  const { approveCampaign, mxCheck } = await import('./campaigns.js');
+  const out = {};
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 6' AND status='draft' AND channel='email'");
+  if (!c) return null; // base sans cette campagne (installation neuve, tests) : rien à faire, démarrage non retardé
+  {
+    const r = { verifiees: 0, ecartees: [], horsListe: [] };
+    for (const it of db.all("SELECT id, to_addr FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id)) {
+      if (!C6_VALIDES.includes(String(it.to_addr).toLowerCase())) { db.run("UPDATE campaign_items SET status='skipped', error='non présenté dans la version validée le 30/11' WHERE id=?", it.id); r.horsListe.push(it.to_addr.replace(/^(.).*@/, '$1***@')); continue; }
+      r.verifiees++; const v = await mxCheck(it.to_addr, resolveMx);
+      if (v !== 'ok' && v !== 'indéterminé') { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `vérification avant envoi : ${v}`, it.id); r.ecartees.push(`${it.to_addr.replace(/^(.).*@/, '$1***@')} (${v})`); }
+    }
+    approveCampaign(db, c.id, now);
+    r.pretes = db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n;
+    db.run("INSERT INTO audit(action,detail,created_at) VALUES('campagne.validee',?,?)", `campagne ${c.id} « Campagne n° 6 » validée par l’administrateur le 30/11/2026 : ${r.pretes} e-mail(s)`, now);
+    out.campagne6 = r;
+  }
+  const list = JSON.parse((await import('node:fs')).readFileSync(new URL('./partenaires-guyane-lot2.json', import.meta.url), 'utf8'));
+  const p = { chargees: 0, ecartees: [], dejaPresentes: 0 };
+  for (const x of list) {
+    if (db.one('SELECT 1 FROM partner_outreach WHERE LOWER(email)=?', x.email.toLowerCase())) { p.dejaPresentes++; continue; }
+    const v = await mxCheck(x.email, resolveMx);
+    const st = v === 'ok' || v === 'indéterminé' ? 'ready' : 'skipped';
+    db.run('INSERT INTO partner_outreach(org,territoire,postal,pertinence,email,subject,message,status,error,not_before,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', x.org, x.territoire, x.postal, x.pertinence, x.email, x.subject, x.text, st, st === 'skipped' ? `vérification avant validation : ${v}` : null, 0, now);
+    if (st === 'ready') p.chargees++; else p.ecartees.push(`${x.org} (${v})`);
+  }
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('partenaires.valides',?,?)", `${p.chargees} nouveau(x) partenaire(s) de Guyane validé(s) par l’administrateur le 30/11/2026`, now);
+  out.partenairesGuyane = p;
+  db.run("INSERT INTO meta(k,v) VALUES('campagne6_partenaires2_valides',?)", String(now));
+  log(`Validation du 30/11 appliquée (destinataires vérifiés) : ${JSON.stringify(out)}`);
+  return out;
+}
