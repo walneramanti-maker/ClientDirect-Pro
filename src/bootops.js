@@ -872,3 +872,13 @@ export async function approveCampaign7(db, { resolveMx = null, now = Date.now() 
   if (one) log(`Exemple réel du nouveau modèle (campagne n° 7) — À : ${one.to_addr} — Objet : ${one.subject} ⏎ ${String(one.message).replace(/\r?\n/g, ' ⏎ ')}`);
   return r;
 }
+
+/** Correction du 30/11 : le compte d'essai des e-mails créé le 27/11 (« Test E-mails », supprimé ensuite) est un test interne. */
+export function fixTestSignup(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='test_signup_87_interne'")) return null;
+  const n = db.run("UPDATE tenants SET internal=1 WHERE id=87 AND name='(supprimé)' AND status='canceled' AND created_at BETWEEN ? AND ?", Date.parse('2026-11-27T10:00:00Z'), Date.parse('2026-11-27T11:00:00Z')).changes;
+  if (n) db.run("INSERT INTO audit(tenant_id,action,detail,created_at) VALUES(87,'admin.interne','compte de test des e-mails du 27/11 classé interne (aucune suppression)',?)", Date.now());
+  db.run("INSERT INTO meta(k,v) VALUES('test_signup_87_interne',?)", String(Date.now()));
+  log(`Compte de test du 27/11 classé interne : ${n}`);
+  return n;
+}

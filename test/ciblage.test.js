@@ -96,3 +96,11 @@ test('offre de lancement : paiements simultanés pour la dernière place, une se
   assert.equal(L.claimLaunchPlace(db, a, now + 26 * 36e5), false, 'A revient après le 10e paiement : offre terminée');
   assert.deepEqual(L.refreshLaunch(db, now + 26 * 36e5), { active: false, places: 0 });
 });
+
+test('inscription avec l’adresse du propriétaire (ou une variante +…) : compte interne, jamais compté comme inscription réelle', async () => {
+  const { signup } = await import('./helpers.js');
+  const { t } = await signup(app, { business: 'Controle Proprio', email: 'admin+essai30@cdp.fr' });
+  assert.equal(db.one('SELECT internal FROM tenants WHERE id=?', t.id).internal, 1);
+  const { t: t2 } = await signup(app, { business: 'Vrai Client', email: 'patron@garage-reel.fr' });
+  assert.equal(db.one('SELECT internal FROM tenants WHERE id=?', t2.id).internal, 0);
+});

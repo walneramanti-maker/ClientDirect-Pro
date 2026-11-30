@@ -310,6 +310,9 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
       if (c.source.startsWith('site:')) { const r = db.one("SELECT t.id, u.email FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.slug=? AND t.status IN ('trial','active','past_due')", c.source.slice(5)); if (r && r.email !== email) db.run('UPDATE tenants SET referred_by_tenant_id=? WHERE id=?', r.id, tenantId); }
       if (c.source.startsWith('partner:')) { const pa = db.one("SELECT id, email FROM partners WHERE code=? AND status='active'", c.source.slice(8)); if (pa && pa.email !== email) db.run('UPDATE tenants SET partner_id=? WHERE id=?', pa.id, tenantId); }
     }
+    // Compte créé avec l'adresse du propriétaire (ou une variante « +… ») : test interne, jamais compté comme inscription réelle
+    const ownerAddr = (x) => String(x || '').toLowerCase().replace(/\+[^@]*@/, '@').replace(/^([^@]+)@gmail\.com$/, (m, u) => `${u.replace(/\./g, '')}@gmail.com`);
+    if (config.adminEmail && ownerAddr(email) === ownerAddr(config.adminEmail)) db.run('UPDATE tenants SET internal=1 WHERE id=?', tenantId);
     const t = loadTenant(db, 'id', tenantId);
     const vt = issueToken(db, 'verify', { userId, hours: 48 });
     enqueue(db, { tenantId, channel: 'email', to: email, template: 'verify_email', payload: { lang: ulang, url: `${config.baseUrl}/verifier/${vt}` } });
