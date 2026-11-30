@@ -661,3 +661,21 @@ export async function stripePageCheck(db, { stripe, fetch }, log = console.log) 
     log(`Page de paiement Stripe (session ${s.id.slice(0, 14)}…, ${s.amount_total / 100} € ${String(s.currency).toUpperCase()}, statut ${s.status}) : HTTP ${res.status}, ${html.length} octets, ${/checkout|stripe/i.test(html) ? 'page Stripe Checkout servie' : 'contenu inattendu'}`);
   } catch (e) { log('Page de paiement Stripe : ' + e.message); }
 }
+
+/** Validation de la campagne n° 5 donnée par l'administrateur le 30/11/2026 (19 e-mails présentés). Destinataires recontrôlés ; une seule fois. */
+export async function approveCampaign5(db, { resolveMx = null, now = Date.now() } = {}, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne5_validee'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 5' AND status='draft' AND channel='email'"); if (!c) return null;
+  const { approveCampaign, mxCheck } = await import('./campaigns.js');
+  const r = { verifiees: 0, ecartees: [] };
+  for (const it of db.all("SELECT id, to_addr FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id)) {
+    r.verifiees++; const v = await mxCheck(it.to_addr, resolveMx);
+    if (v !== 'ok' && v !== 'indéterminé') { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `vérification avant envoi : ${v}`, it.id); r.ecartees.push(`${it.to_addr.replace(/^(.).*@/, '$1***@')} (${v})`); }
+  }
+  approveCampaign(db, c.id, now);
+  r.pretes = db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n;
+  db.run("INSERT INTO meta(k,v) VALUES('campagne5_validee',?)", String(now));
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('campagne.validee',?,?)", `campagne ${c.id} « Campagne n° 5 » validée par l’administrateur le 30/11/2026 : ${r.pretes} e-mail(s) après vérification des destinataires`, now);
+  log(`Campagne n° 5 validée (destinataires vérifiés) : ${JSON.stringify(r)}`);
+  return r;
+}
