@@ -708,7 +708,12 @@ export function cleanDraftCampaigns(db, log = console.log) {
     for (const it of db.all("SELECT i.id, p.name, p.email, p.website, p.site_status, p.site_flags FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='ready'", c.id)) {
       const sb = siteBlocker(it);
       const why = isFranchise(it) ? "réseau, groupe, plateforme, structure publique ou adresse non valable" : sb && sb !== 'à vérifier' ? sb : null;
-      if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why.replace(/'/g, "''")} (retiré avant validation)' WHERE id=?`, it.id); out.push(`${it.name} (${why})`); }
+      if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why.replace(/'/g, "''")} (retiré avant validation)' WHERE id=?`, it.id); out.push(`${it.name} (${why})`); continue; }
+      // Site trouvé et analysé depuis la rédaction : le texte « aucun site identifié » est réécrit avant présentation
+      if (it.site_flags && ['vieillissant', 'récent'].includes(it.site_status)) {
+        const cur = db.one('SELECT message FROM campaign_items WHERE id=?', it.id);
+        if (/identifier un site Internet/.test(cur?.message || '')) { const m = itemMessage(db, db.one('SELECT * FROM prospects WHERE id=(SELECT prospect_id FROM campaign_items WHERE id=?)', it.id), 'email', 0); db.run('UPDATE campaign_items SET message=?, subject=? WHERE id=?', m.text, m.subject, it.id); out.push(`${it.name} (message réécrit : site trouvé)`); }
+      }
     }
     if (out.length) log(`${c.name} : ${out.length} retrait(s) avant présentation : ${JSON.stringify(out)}`);
   }

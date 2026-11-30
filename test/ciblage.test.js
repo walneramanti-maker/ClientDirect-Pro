@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
 
-const app = await setup({ ADMIN_EMAIL: 'admin@cdp.fr' });
+const app = await setup({ ADMIN_EMAIL: 'admin@cdp.fr', CAMPAIGN_SENDING: 'on', SMTP_HOST: '127.0.0.1', SMTP_PORT: '2525', SMTP_SECURE: '0', SMTP_USER: 'contact@clientdirectpro.fr', SMTP_PASS: 'x' });
 const { db } = app;
 test.after(() => app.close());
 const P = await import('../src/prospect.js');
@@ -35,4 +35,17 @@ test('ciblage : site non analysé, réservation déjà en ligne, site récent ou
   const id = C.createCampaign(db, { channel: 'email', depts: ['973'], size: 10 });
   const names = db.all('SELECT p.name FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=?', id).map((x) => x.name).sort();
   assert.deepEqual(names, ['GARAGE ANCIEN', 'GARAGE SANS SITE']);
+});
+
+test('message validé affirmant « aucun site » alors qu’un site a été trouvé : jamais envoyé', async () => {
+  const base = { siret: '', naf: '', tpl: 'garage', city: 'LILLE', postal: '59000', address: '', created_on: '2024-01-01', dept: '59' };
+  P.importProspects(db, [{ ...base, siren: '920000001', name: 'GARAGE TROUVE' }]);
+  db.run("UPDATE prospects SET email='garagetrouve@gmail.com', email_ok=1, site_status='aucun_probable', site_flags='{}', status='new' WHERE siren='920000001'");
+  const id = C.createCampaign(db, { channel: 'email', depts: ['59'], size: 5 });
+  assert.match(db.one('SELECT message FROM campaign_items WHERE campaign_id=?', id).message, /identifier un site Internet/);
+  db.run("UPDATE campaigns SET status='approved', approved_at=1 WHERE id=?", id);
+  db.run("UPDATE prospects SET site_status='vieillissant', site_flags='{\"status\":\"vieillissant\",\"booking\":false}' WHERE siren='920000001'");
+  let sent = 0; const r = await C.sendNext(db, { now: Date.parse('2026-12-01T09:30:00Z'), send: async () => { sent++; } });
+  assert.equal(sent, 0, JSON.stringify(r));
+  assert.match(db.one('SELECT error FROM campaign_items WHERE campaign_id=?', id).error, /site trouvé après validation/);
 });
