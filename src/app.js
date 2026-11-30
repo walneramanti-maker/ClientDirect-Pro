@@ -43,6 +43,8 @@ import { KIND_SQL, territoryStats, clientFilters, listClients, clientsCsv, clien
 import { optoutLink, optout, exportTenant, deleteTenant, purgeTestTenant } from './privacy.js';
 import { maintenanceOn, setMaintenance, MAINTENANCE_ALLOWED } from './maintenance.js';
 import { diskUsage } from './disk.js';
+import { extras as vitrineExtras, updateExtras, mediaOf, addMedia, deleteMedia, getMedia, submitReview, apptForReview, listReviews, reviewStats, setReviewStatus, reviewToken, onboarding } from './vitrine.js';
+import { qrSvg } from './qr.js';
 import { verifyPassword } from './security.js';
 
 const SESSION = 'cdp_s', PRE = 'cdp_pre';
@@ -402,7 +404,12 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
   function renderSite(c, t, base, mode, demoClaim = null) {
     c.setLang(t.lang || 'fr');
     if (mode === 'live' && !isBot(c.req.headers['user-agent'])) track(db, t, 'views');
-    html(c.res, V.tenantSite(t, { base, mode, days: openDays(db, t, 10, firstSvc(t)), aiMode: mode === 'live' && aiAvailable(t) ? 'ia' : 'simple', demoClaim, head: siteHead(t, { mode, path: base }) }));
+    html(c.res, V.tenantSite(t, { base, mode, days: openDays(db, t, 10, firstSvc(t)), aiMode: mode === 'live' && aiAvailable(t) ? 'ia' : 'simple', demoClaim, head: siteHead(t, { mode, path: base }), vitrine: vitrineOf(t, mode) }));
+  }
+  // Vitrine : photos, atouts, avis publiés (jamais d'avis inventé sur le site d'une vraie entreprise)
+  function vitrineOf(t, mode) {
+    if (mode === 'demo' || mode === 'example' || !t.id) return { extras: vitrineExtras(t), media: { logo: null, cover: null, gallery: [] }, reviews: [], rstats: { n: 0, avg: 0 } };
+    return { extras: vitrineExtras(t), media: mediaOf(db, t.id), reviews: listReviews(db, t.id, { limit: 12 }), rstats: reviewStats(db, t.id) };
   }
   function liveTenant(slug, c = null) {
     const t = loadTenant(db, 'slug', slug);
@@ -414,6 +421,25 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     const t = liveTenant(c.params.slug);
     if (siteState(t) !== 'live') return html(c.res, V.pausedPage(t), 503);
     renderSite(c, t, c.base ?? `/s/${t.slug}`, 'live');
+  });
+  on('GET', '/s/:slug/m/:id', (c) => {
+    const t = liveTenant(c.params.slug); const m = getMedia(db, t.id, Number(c.params.id));
+    if (!m) throw HttpError(404, 'Photo introuvable');
+    c.res.writeHead(200, { 'Content-Type': m.mime, 'Content-Length': m.data.length, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }); c.res.end(c.req.method === 'HEAD' ? undefined : Buffer.from(m.data));
+  });
+  on('GET', '/s/:slug/avis/:token', (c) => {
+    const t = liveTenant(c.params.slug, c); const a = apptForReview(db, t.id, c.params.token);
+    if (!a) return html(c.res, V.messagePage('Lien non valable', 'Ce lien d’avis n’est pas valable ou a expiré.'), 404);
+    const done = db.one('SELECT rating FROM reviews WHERE appt_id=?', a.id);
+    html(c.res, V.reviewPage(t, { token: c.params.token, appt: a, done: !!done, base: c.base ?? `/s/${t.slug}` }));
+  });
+  on('POST', '/s/:slug/avis/:token', (c) => {
+    if (!sameOrigin(c.req)) throw HttpError(403, 'Origine refusée');
+    const t = liveTenant(c.params.slug, c); limit(c, 'review', 10, 3600e3);
+    const r = submitReview(db, t, c.params.token, c.form);
+    if (!r.ok && !r.done) { const a = apptForReview(db, t.id, c.params.token); if (!a) throw HttpError(404, r.msg); return html(c.res, V.reviewPage(t, { token: c.params.token, appt: a, error: r.msg, base: c.base ?? `/s/${t.slug}` }), 400); }
+    if (r.ok) notifyPro(t, 'nouvel avis', `${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)} · ${clampStr(c.form.name, 40)} · ${clampStr(c.form.comment, 300)}`);
+    html(c.res, V.reviewPage(t, { thanks: true, base: c.base ?? `/s/${t.slug}` }));
   });
   on('GET', '/s/:slug/robots.txt', (c) => { const t = liveTenant(c.params.slug); const u = siteUrl(t); send(c.res, 200, robots(`${u.replace(/\/$/, '')}/sitemap.xml`, { allow: config.isProd }), { 'Content-Type': 'text/plain; charset=utf-8' }); });
   on('GET', '/s/:slug/sitemap.xml', (c) => { const t = liveTenant(c.params.slug); send(c.res, 200, sitemap([{ loc: siteUrl(t), lastmod: t.updated_at || t.created_at }]), { 'Content-Type': 'application/xml; charset=utf-8' }); });
@@ -505,7 +531,8 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     const stats = { pending: appts.filter((a) => a.status === 'pending').length, upcoming: appts.length, quotes: quotes.filter((q) => q.status === 'new').length, revenue: appts.filter((a) => a.status === 'confirmed').reduce((s, a) => s + a.price, 0) };
     // Avis demandé après 7 jours d'utilisation, puis au plus une fois par mois
     const askFeedback = Date.now() - t.created_at > 7 * 864e5 && !db.one('SELECT 1 FROM feedback WHERE tenant_id=? AND created_at>?', t.id, Date.now() - 30 * 864e5);
-    html(c.res, V.proDashboard(t, c.user, csrfToken(c), { appts, quotes, stats, msg: msgFrom(c), perf: last30(db, t), curve: daily(db, t, 30), askFeedback, referral: ['trial', 'active', 'past_due'].includes(t.status) ? referralStats(db, t) : null }));
+    const done = db.all("SELECT * FROM appointments WHERE tenant_id=? AND status='done' AND id NOT IN (SELECT appt_id FROM reviews WHERE appt_id IS NOT NULL) ORDER BY date DESC, time DESC LIMIT 5", t.id);
+    html(c.res, V.proDashboard(t, c.user, csrfToken(c), { appts, quotes, stats, msg: msgFrom(c), perf: last30(db, t), curve: daily(db, t, 30), askFeedback, onboarding: onboarding(db, t), share: { url: siteUrl(t), qr: qrSvg(siteUrl(t), { size: 160, label: tr('QR code de votre site') }) }, done, reviews: listReviews(db, t.id, { all: true, limit: 10 }), rstats: reviewStats(db, t.id), referral: ['trial', 'active', 'past_due'].includes(t.status) ? referralStats(db, t) : null }));
   });
   on('POST', '/pro/rdv/:id/statut', (c) => {
     requirePro(c); checkCsrf(c); const t = c.tenant;
@@ -513,6 +540,8 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     if (!r.ok) throw HttpError(400, r.msg);
     const tpl = { confirmed: 'appt_confirmed', refused: 'appt_refused', canceled: 'appt_refused' }[c.form.status];
     if (tpl) notifyAppointment(db, t, r.appt, tpl, null);
+    // Rendez-vous terminé : le client reçoit un lien pour laisser un avis (un seul par rendez-vous)
+    if (c.form.status === 'done' && r.appt.customer_email && emailOk(r.appt.customer_email)) enqueue(db, { tenantId: t.id, channel: 'email', to: r.appt.customer_email, template: 'review_request', key: `avis:${r.appt.id}`, payload: { lang: t.lang, tenant: t.name, replyTo: t.email || '', color: t.color || '', name: String(r.appt.customer_name || '').split(/\s+/)[0], service: r.appt.service_name, url: `${siteUrl(t).replace(/\/$/, '')}/avis/${reviewToken(r.appt.id)}` } });
     audit(db, { userId: c.user.id, tenantId: t.id, action: `rdv.${c.form.status}`, detail: String(r.appt.id), ip: c.ip });
     redirect(c.res, '/pro?m=ok');
   });
@@ -523,7 +552,7 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     if (!Number(ch)) throw HttpError(404, 'Demande introuvable');
     redirect(c.res, '/pro?m=ok');
   });
-  const settingsPage = (c, extra = {}, status = 200) => html(c.res, V.proSettings(c.tenant, c.user, csrfToken(c), { dnsTarget: config.renderHostname, ...extra }), status);
+  const settingsPage = (c, extra = {}, status = 200) => html(c.res, V.proSettings(c.tenant, c.user, csrfToken(c), { dnsTarget: config.renderHostname, media: mediaOf(db, c.tenant.id), extras: vitrineExtras(c.tenant), ...extra }), status);
   on('GET', '/pro/reglages', (c) => { requirePro(c); settingsPage(c, { saved: c.url.searchParams.get('m') === 'ok' }); });
   on('POST', '/pro/domaine', async (c) => {
     requirePro(c); checkCsrf(c); limit(c, 'domain', 10, 3600e3);
@@ -546,11 +575,36 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
   });
   on('POST', '/pro/reglages', (c) => {
     requirePro(c); checkCsrf(c);
-    const errors = updateSettings(db, c.tenant.id, c.form);
-    if (errors.length) return settingsPage(c, { errors }, 400);
+    const errors = [...updateSettings(db, c.tenant.id, c.form), ...updateExtras(db, c.tenant.id, c.form)];
+    if (errors.length) { c.tenant = loadTenant(db, 'id', c.tenant.id); return settingsPage(c, { errors }, 400); }
     audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'reglages', ip: c.ip });
     redirect(c.res, '/pro/reglages?m=ok');
   });
+  // Photos de la vitrine (déjà réduites dans le navigateur)
+  on('POST', '/pro/photos', (c) => {
+    requirePro(c); checkCsrf(c); limit(c, 'photo', 60, 3600e3);
+    const r = addMedia(db, c.tenant.id, String(c.form.kind || ''), c.form.data);
+    if (r.ok) audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'photo', detail: String(c.form.kind), ip: c.ip });
+    json(c.res, r.ok ? { ok: true, id: r.id, url: `/s/${c.tenant.slug}/m/${r.id}` } : r, r.ok ? 200 : 400);
+  });
+  on('POST', '/pro/photos/:id/supprimer', (c) => {
+    requirePro(c); checkCsrf(c);
+    if (!deleteMedia(db, c.tenant.id, Number(c.params.id))) throw HttpError(404, 'Photo introuvable');
+    redirect(c.res, '/pro/reglages?m=ok#photos');
+  });
+  on('POST', '/pro/avis/:id/statut', (c) => {
+    requirePro(c); checkCsrf(c);
+    if (!setReviewStatus(db, c.tenant.id, Number(c.params.id), c.form.status)) throw HttpError(400, 'Avis introuvable');
+    redirect(c.res, '/pro?m=ok#avis');
+  });
+  // Partage du site et affiche à imprimer avec QR code
+  on('POST', '/pro/partage', (c) => { requirePro(c); checkCsrf(c); if (!db.one("SELECT 1 FROM audit WHERE tenant_id=? AND action='partage'", c.tenant.id)) audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'partage', detail: clampStr(c.form.via, 20), ip: c.ip }); json(c.res, { ok: true }); });
+  on('GET', '/pro/affiche', (c) => {
+    requirePro(c); const t = c.tenant; const u = siteUrl(t);
+    if (!db.one("SELECT 1 FROM audit WHERE tenant_id=? AND action='affiche'", t.id)) audit(db, { userId: c.user.id, tenantId: t.id, action: 'affiche', ip: c.ip });
+    html(c.res, V.proPoster(t, { url: u, qr: qrSvg(u, { size: 420, label: tr('QR code de votre site') }), logo: mediaOf(db, t.id).logo }));
+  });
+  on('GET', '/pro/qr.svg', (c) => { requirePro(c); send(c.res, 200, qrSvg(siteUrl(c.tenant), { size: 1024 }), { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="qr-${c.tenant.slug}.svg"`, 'Cache-Control': 'no-store' }); });
   on('GET', '/pro/abonnement', (c) => {
     requirePro(c); const q = c.url.searchParams;
     const msg = q.get('ok') ? 'Paiement reçu. Votre abonnement s’active dès la confirmation de Stripe (quelques secondes).' : q.get('annule') ? 'Paiement annulé, rien n’a été débité.' : '';

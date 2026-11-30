@@ -51,6 +51,7 @@ export function exportTenant(db, tenantId, userId) {
     prestations: q('SELECT name, price, dur, descr, active FROM services WHERE tenant_id=?'), postes: q('SELECT name, active FROM staff WHERE tenant_id=?'), horaires: q('SELECT dow, open, close FROM hours WHERE tenant_id=?'),
     rendez_vous: q('SELECT service_name, price, date, time, staff_name, customer_name, customer_phone, customer_email, status, source, created_at FROM appointments WHERE tenant_id=? ORDER BY id'),
     devis: q('SELECT customer_name, customer_phone, customer_email, obj, service, message, status, created_at FROM quotes WHERE tenant_id=? ORDER BY id'),
+    avis: q('SELECT name, rating, comment, status, created_at FROM reviews WHERE tenant_id=? ORDER BY id'),
     factures: q('SELECT stripe_invoice, amount_cents, currency, status, paid_at FROM invoices WHERE tenant_id=?'),
     statistiques: q('SELECT day, views, bookings, quotes, chats, wa_clicks FROM stats_daily WHERE tenant_id=? ORDER BY day')
   };
@@ -58,7 +59,7 @@ export function exportTenant(db, tenantId, userId) {
 /** Suppression définitive du compte et de l'entreprise (les factures sont conservées 10 ans, obligation comptable). */
 export function deleteTenant(db, tenantId, userId, ip = '') {
   db.tx(() => {
-    for (const tbl of ['appointments', 'quotes', 'services', 'staff', 'hours', 'stats_daily', 'chat_logs', 'ai_usage', 'memberships']) db.run(`DELETE FROM ${tbl} WHERE tenant_id=?`, tenantId);
+    for (const tbl of ['appointments', 'quotes', 'services', 'staff', 'hours', 'stats_daily', 'chat_logs', 'ai_usage', 'memberships', 'media', 'reviews']) db.run(`DELETE FROM ${tbl} WHERE tenant_id=?`, tenantId);
     db.run('DELETE FROM outbox WHERE tenant_id=?', tenantId);
     db.run("UPDATE tenants SET status='canceled', name='(supprimé)', slug=?, phone='', email='', address='', lead='', faq='', custom_domain=NULL, domain_status='none', owner_user_id=NULL WHERE id=?", `supprime-${tenantId}-${randomId(4).toLowerCase()}`, tenantId);
     db.run('DELETE FROM sessions WHERE user_id=?', userId);
@@ -81,7 +82,7 @@ export async function purgeTestTenant(db, tenantId) {
   // Client Stripe de test supprimé (ses abonnements de test sont résiliés avec lui)
   if (t.stripe_customer && isTestKey()) await stripe(`customers/${t.stripe_customer}`, {}, 'DELETE').catch(() => null);
   db.tx(() => {
-    for (const tbl of ['appointments', 'quotes', 'services', 'staff', 'hours', 'stats_daily', 'chat_logs', 'ai_usage', 'memberships', 'outbox', 'invoices', 'feedback', 'audit']) db.run(`DELETE FROM ${tbl} WHERE tenant_id=?`, tenantId);
+    for (const tbl of ['appointments', 'quotes', 'services', 'staff', 'hours', 'stats_daily', 'chat_logs', 'ai_usage', 'memberships', 'outbox', 'invoices', 'feedback', 'audit', 'media', 'reviews']) db.run(`DELETE FROM ${tbl} WHERE tenant_id=?`, tenantId);
     db.run('DELETE FROM ticket_messages WHERE ticket_id IN (SELECT id FROM tickets WHERE tenant_id=?)', tenantId);
     db.run('DELETE FROM tickets WHERE tenant_id=?', tenantId);
     db.run('DELETE FROM rewards WHERE beneficiary_tenant_id=? OR source_tenant_id=?', tenantId, tenantId);

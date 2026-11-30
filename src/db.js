@@ -123,7 +123,13 @@ const MIGRATIONS = [
   `ALTER TABLE prospects ADD COLUMN email_checked_at INTEGER`,
   `CREATE TABLE IF NOT EXISTS funnel(day TEXT NOT NULL, step TEXT NOT NULL, channel TEXT NOT NULL DEFAULT '', n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, step, channel))`,
   `CREATE TABLE IF NOT EXISTS partner_outreach(id INTEGER PRIMARY KEY, org TEXT NOT NULL, territoire TEXT NOT NULL, postal TEXT NOT NULL, pertinence INTEGER NOT NULL DEFAULT 1, email TEXT NOT NULL UNIQUE, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ready', error TEXT, not_before INTEGER NOT NULL DEFAULT 0, sent_at INTEGER, created_at INTEGER NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS launch_claims(tenant_id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, paid_at INTEGER)`
+  `CREATE TABLE IF NOT EXISTS launch_claims(tenant_id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, paid_at INTEGER)`,
+  // Vitrine du professionnel : photos (logo, couverture, galerie), atouts et réseaux sociaux, avis de vrais clients
+  `CREATE TABLE IF NOT EXISTS media(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL, pos INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS media_tenant ON media(tenant_id, kind, pos)`,
+  `ALTER TABLE tenants ADD COLUMN extras TEXT NOT NULL DEFAULT '{}'`,
+  `CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, appt_id INTEGER UNIQUE, name TEXT NOT NULL, rating INTEGER NOT NULL, comment TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'published', created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS reviews_tenant ON reviews(tenant_id, status, created_at)`
 ];
 
 export function openDb(file, { appEnv = null } = {}) {

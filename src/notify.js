@@ -16,6 +16,7 @@ const MAIL = {
   appt_refused: (p) => ({ subject: tr('Rendez-vous non disponible chez {t}', { t: p.tenant }), text: `${tr('Bonjour {n},', { n: p.name })}\n\n${tr('{t} ne peut pas vous recevoir le {w}. Vous pouvez choisir un autre créneau : {u}', { t: p.tenant, w: p.when, u: p.siteUrl })}` }),
   appt_reminder: (p) => ({ subject: tr('Rappel : votre rendez-vous du {w} chez {t}', { w: p.when, t: p.tenant }), text: `${tr('Bonjour {n},', { n: p.name })}\n\n${tr('Rappel de votre rendez-vous : {s}, le {w}.', { s: p.service, w: p.when })}\n${tr('Adresse : {a}', { a: p.address })}\n${tr('Pour annuler : {u}', { u: p.cancelUrl })}` }),
   quote_ack: (p) => ({ subject: tr('Votre demande de devis à {t}', { t: p.tenant }), text: `${tr('Bonjour {n},', { n: p.name })}\n\n${tr('{t} a bien reçu votre demande de devis ({s}) et vous recontacte rapidement.', { t: p.tenant, s: p.service || tr('demande') })}\n${p.phone ? tr('Pour toute précision : {p}', { p: p.phone }) : ''}` }),
+  review_request: (p) => ({ subject: tr('Votre avis sur {t} ?', { t: p.tenant }), text: `${tr('Bonjour {n},', { n: p.name })}\n\n${tr('Merci pour votre visite chez {t} ({s}).', { t: p.tenant, s: p.service })}\n${tr('Votre avis aide d’autres clients à nous choisir. Cela prend 30 secondes : {u}', { u: p.url })}\n\n${p.tenant}` }),
   pro_new_request: (p) => ({ subject: tr('Nouvelle demande : {k}', { k: tr(p.kind) }), text: `${tr('Nouvelle demande sur votre site {t} ({k}) :', { t: p.tenant, k: tr(p.kind) })}\n${p.summary}\n\n${tr('Gérez-la dans votre espace : {u}', { u: p.dashUrl })}` }),
   verify_email: (p) => ({ subject: tr('Confirmez votre adresse e-mail'), text: `${tr('Bonjour,')}\n\n${tr('Confirmez votre adresse pour activer votre espace ClientDirect Pro : {u}', { u: p.url })}\n\n${tr('Ce lien expire dans 48 heures.')}` }),
   reset_password: (p) => ({ subject: tr('Réinitialisation de votre mot de passe'), text: `${tr('Bonjour,')}\n\n${tr('Pour choisir un nouveau mot de passe : {u}', { u: p.url })}\n${tr('Ce lien expire dans 2 heures. Si vous n’avez rien demandé, ignorez ce message.')}` }),
@@ -165,7 +166,7 @@ export function sampleEmails() {
     welcome: { ...base, siteUrl: `${u}/s/exemple`, dashUrl: `${u}/pro`, trialEnd: '10/12/2026' }, trial_ending: { ...base, trialEnd: '10/12/2026' }, trial_tips: { ...base, siteUrl: `${u}/s/exemple`, dashUrl: `${u}/pro` }, trial_midway: { ...base, requests: 2 }, cancel_confirm: { ...base, date: '10/12/2027', during: true }, trial_ended: { ...base },
     subscription_confirmed: { ...base, plan: 'Pro' }, payment_receipt: { ...base, amount: '548 €', invoiceUrl: '' }, payment_failed: base,
     site_paused: base, renewal_reminder: { ...base, renewal: '26/11/2027' }, subscription_canceled: base,
-    appt_customer: appt, appt_confirmed: appt, appt_refused: appt, appt_reminder: appt, quote_ack: { ...appt, service: 'Remplacement embrayage', phone: '+594 694 12 34 56' },
+    appt_customer: appt, appt_confirmed: appt, appt_refused: appt, appt_reminder: appt, quote_ack: { ...appt, service: 'Remplacement embrayage', phone: '+594 694 12 34 56' }, review_request: { ...appt, url: `${u}/s/exemple/avis/exemple` },
     pro_new_request: { ...base, kind: 'demande de devis', summary: 'Marie (+594 694 11 22 33) · Vidange · Clio 2019', dashUrl: `${u}/pro` },
     monthly_report: { ...base, monthLabel: 'novembre 2026', views: 312, requests: 14, bookings: 9, quotes: 4, wa_clicks: 11, dashUrl: `${u}/pro` },
     ticket_reply: { ...base, subject: 'Changer mes horaires', body: 'Bonjour, c’est fait : vos nouveaux horaires sont en ligne.', url: `${u}/pro/aide` },
@@ -176,7 +177,7 @@ export function sampleEmails() {
   };
 }
 /** E-mails envoyés au nom d'un professionnel à SES clients : son nom en expéditeur, réponses vers lui. */
-const CUSTOMER_FACING = new Set(['appt_customer', 'appt_confirmed', 'appt_refused', 'appt_reminder', 'quote_ack']);
+const CUSTOMER_FACING = new Set(['appt_customer', 'appt_confirmed', 'appt_refused', 'appt_reminder', 'quote_ack', 'review_request']);
 /** Construit le message final (texte + HTML, expéditeur affiché, adresse de réponse) dans la langue du destinataire. */
 export function renderEmail(template, p) {
   const f = MAIL[template]; if (!f) throw new Error('Modèle inconnu ' + template);
