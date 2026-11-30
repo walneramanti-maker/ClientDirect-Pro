@@ -919,3 +919,23 @@ export function trimCampaign8(db, log = console.log) {
   log(`Campagne n° 8 : ${out.length} retrait(s) après relecture ; restent ${db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n}`);
   return out.length;
 }
+
+/** Validation de l'administrateur du 30/11 : campagne n° 8 telle que présentée (59 e-mails, liste fermée, textes inchangés). Adresses vérifiées. Une seule fois. */
+const C8_VALIDES = ["contact@thekourouenglishclub.fr", "arkanxenergies@gmail.com", "rksyconstruction@gmail.com", "tibatoburger@gmail.com", "otopssecurite@gmail.com", "drupa.angenieux@gmail.com", "richiccars@gmail.com", "combani@maylunettes.com", "contact@caressecream.com", "contact@technique-antilles.fr", "info@kreyolcare.com", "info@kazamariegalante.com", "contact@priscilocksart.fr", "groupesunov971@gmail.com", "contact@studioinov.fr", "contact@runscootlocation.fr", "contact@enbienmeme.re", "contact@ironforma.re", "contact@prepahub.re", "ote.flo430@gmail.com", "bureau@dubard-automatismes.re", "maisonvelihama@gmail.com", "contact@ileenglace.re", "resa@edenlocation.fr", "barestaurantlacigale@gmail.com", "lacrepesaffiche@gmail.com", "palaisdesrizieres@hotmail.fr", "contact.procar16@gmail.com", "andradekevin893@gmail.com", "rsp.reparate1@outlook.fr", "autoprovierzon@gmail.com", "merakibourges@gmail.com", "unairdefamille.restaurant@gmail.com", "contact@jupjup.fr", "2namaste.inde@gmail.com", "basilicandco.blois@gmail.com", "contact@espritdetente.com", "bda.direction@gmail.com", "mgodefroy@live.fr", "brasserie1901@orange.fr", "lacucina@sfr.fr", "info@la-belle-etoile.fr", "contact@yousushi.fr", "contact@restaurant-le-beauregard.fr", "info@ecrinsaveurs.com", "info@lerockefeller.fr", "contact@bar-le-cygne.fr", "elayachi.aziz@neuf.fr", "tacos.ermont@gmail.com", "lougesu@gmail.com", "christophe.gorbella@gmail.com", "contact@hippocampe-vichy.fr", "gregory@poncelet.fr", "htomayan@yahoo.com", "estelledu168@hotmail.com", "dsm.tribal@gmail.com", "marreemid@orange.fr", "contact@lebhv.com", "sidiahmedselles@gmail.com"];
+export async function approveCampaign8(db, { resolveMx = null, now = Date.now() } = {}, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne8_validee'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 8' AND status='draft' AND channel='email'"); if (!c) return null;
+  const { approveCampaign, mxCheck } = await import('./campaigns.js');
+  const r = { verifiees: 0, ecartees: [], horsListe: 0 };
+  for (const it of db.all("SELECT id, to_addr FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id)) {
+    if (!C8_VALIDES.includes(String(it.to_addr).toLowerCase())) { db.run("UPDATE campaign_items SET status='skipped', error='non présenté dans la version validée le 30/11' WHERE id=?", it.id); r.horsListe++; continue; }
+    r.verifiees++; const v = await mxCheck(it.to_addr, resolveMx);
+    if (v !== 'ok' && v !== 'indéterminé') { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `vérification avant envoi : ${v}`, it.id); r.ecartees.push(`${it.to_addr.replace(/^(.).*@/, '$1***@')} (${v})`); }
+  }
+  approveCampaign(db, c.id, now);
+  r.pretes = db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n;
+  db.run("INSERT INTO meta(k,v) VALUES('campagne8_validee',?)", String(now));
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('campagne.validee',?,?)", `campagne ${c.id} « Campagne n° 8 » validée par l’administrateur le 30/11/2026 : ${r.pretes} e-mail(s)`, now);
+  log(`Campagne n° 8 validée (destinataires vérifiés) : ${JSON.stringify(r)}`);
+  return r;
+}
