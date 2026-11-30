@@ -904,3 +904,18 @@ export function rebuildCampaign8(db, log = console.log) {
   log(`Campagne n° 8 (brouillon ${c.id}) annulée pour être refaite avec le ciblage corrigé`);
   return c.id;
 }
+
+/** Campagne n° 8 (brouillon) : 9 entreprises retirées après relecture du 30/11 (adresse d'une autre société ou d'une chaîne, activité sans besoin). Une seule fois. */
+export function trimCampaign8(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne8_retraits'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 8' AND status='draft' AND channel='email'"); if (!c) return null;
+  const out = [];
+  for (const [a, w] of [['contact@booshb.com', 'adresse d’une autre société'], ['contact@restaurants-niort.com', 'adresse d’un groupe de restaurants'], ['mantes@soprano-restaurant.fr', 'restaurant d’une chaîne'],
+    ['contact@whatiseat.com', 'adresse d’une plateforme'], ['lessavonsdhelene@gmail.com', 'adresse d’une autre activité (savonnerie)'], ['hugo-ruiz@vpn-autos.fr', 'adresse d’une autre société'],
+    ['contact@graphismeensemble.fr', 'agence de graphisme : concurrente'], ['contact@dadymedical.fr', 'vente de matériel médical : pas de besoin de réservation'], ['contact@medicopack.fr', 'vente de matériel médical : pas de besoin de réservation']]) {
+    if (db.run("UPDATE campaign_items SET status='skipped', error=? WHERE campaign_id=? AND LOWER(to_addr)=? AND status='ready'", `${w} (retiré avant validation, relecture du 30/11)`, c.id, a).changes) out.push(a);
+  }
+  db.run("INSERT INTO meta(k,v) VALUES('campagne8_retraits',?)", String(Date.now()));
+  log(`Campagne n° 8 : ${out.length} retrait(s) après relecture ; restent ${db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n}`);
+  return out.length;
+}
