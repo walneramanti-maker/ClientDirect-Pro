@@ -455,7 +455,10 @@ export function createApp(db) {
     if (!row) return html(c.res, V.messagePage('Démonstration terminée', 'Ce site a été activé ou la démonstration n’existe plus.', ['Découvrir ClientDirect Pro', '/']), 404);
     // Consultation par l'administrateur (connecté), un robot ou un logiciel de vérification de liens : jamais comptée
     const realView = !c.session && !F.isBot(c.req) && c.cookies.cdp_audit !== '1';
-    if (realView) { recordDemoView(db, row); F.count(db, 'demo_vue'); }
+    if (realView) { recordDemoView(db, row); F.count(db, 'demo_vue');
+      // Compteur anonyme par campagne (aucune donnée sur l'entreprise) : mesure des résultats réels de chaque campagne
+      const camp = row.prospect_id && db.one("SELECT i.campaign_id c FROM campaign_items i WHERE i.prospect_id=? AND i.status='sent' ORDER BY i.id DESC LIMIT 1", row.prospect_id);
+      if (camp) F.count(db, 'demo_campagne', `campagne:${camp.c}`); }
     if (realView && row.prospect_id && config.trackDemoViews) emit(db, 'demo_vue', { entreprise: row.name, prospect_id: row.prospect_id }, row.id);
     renderSite(c, loadTenant(db, 'id', row.id), `/demo/${c.params.token}`, 'demo', c.params.token);
   });

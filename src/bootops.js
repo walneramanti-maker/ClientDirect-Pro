@@ -817,3 +817,16 @@ export async function approveCampaign6AndGuyanePartners(db, { resolveMx = null, 
   log(`Validation du 30/11 appliquée (destinataires vérifiés) : ${JSON.stringify(out)}`);
   return out;
 }
+
+/** Résultats réels de chaque campagne envoyée : envois, relances, démonstrations ouvertes (compteur anonyme), réponses, inscriptions, abonnés. */
+export async function campaignResults(db, log = console.log) {
+  const { campaignFunnel } = await import('./campaigns.js');
+  const out = [];
+  for (const c of db.all("SELECT id, name FROM campaigns WHERE channel='email' AND status='approved' ORDER BY id")) {
+    const f = campaignFunnel(db, c.id);
+    const demos = db.one("SELECT COALESCE(SUM(n),0) n FROM funnel WHERE step='demo_campagne' AND channel=?", `campagne:${c.id}`).n;
+    out.push({ campagne: c.name, envoyes: f.steps[0] || 0, relance1: f.steps[1] || 0, relance2: f.steps[2] || 0, enAttente: f.waiting, demosOuvertes: demos, reponses: f.replied, refus: f.lost, oppositions: f.optout, rebonds: f.bounced, inscriptions: f.signups, abonnes: f.paying });
+  }
+  log(`Résultats des campagnes : ${JSON.stringify(out)}`);
+  return out;
+}
