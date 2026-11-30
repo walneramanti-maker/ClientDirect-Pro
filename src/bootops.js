@@ -830,3 +830,15 @@ export async function campaignResults(db, log = console.log) {
   log(`Résultats des campagnes : ${JSON.stringify(out)}`);
   return out;
 }
+
+/** Campagne n° 7 (brouillon) : 3 entreprises retirées après vérification (30/11). Une seule fois. */
+export function trimCampaign7(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne7_retraits'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 7' AND status='draft' AND channel='email'"); if (!c) return null;
+  let n = 0;
+  for (const [addr, why] of [['reservation@loccarro.fr', 'réservations déjà prises (annulation gratuite annoncée sur son site)'], ['contact@piecesenstock.gf', 'grossiste en pièces : rendez-vous sans intérêt pour lui'], ['contact@touletmedical.re', 'vente de matériel médical : rendez-vous sans intérêt pour lui']])
+    n += db.run("UPDATE campaign_items SET status='skipped', error=? WHERE campaign_id=? AND LOWER(to_addr)=? AND status='ready'", `${why} (retiré avant validation)`, c.id, addr).changes;
+  db.run("INSERT INTO meta(k,v) VALUES('campagne7_retraits',?)", String(Date.now()));
+  log(`Campagne n° 7 : ${n} retrait(s) après vérification`);
+  return n;
+}
