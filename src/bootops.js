@@ -679,3 +679,22 @@ export async function approveCampaign5(db, { resolveMx = null, now = Date.now() 
   log(`Campagne n° 5 validée (destinataires vérifiés) : ${JSON.stringify(r)}`);
   return r;
 }
+
+/**
+ * Brouillon automatique e-mail le plus récent figé sous le prochain numéro (« Campagne n° 6 », puis 7…) dès qu'aucune
+ * campagne numérotée n'attend de validation ; même tri que les n° 4 et 5. Rien n'est validé ni envoyé ici.
+ */
+export function freezeNextCampaign(db, log = console.log) {
+  if (db.one("SELECT 1 FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Campagne n° %'")) return null;
+  const last = db.one("SELECT MAX(CAST(substr(name, 13) AS INTEGER)) n FROM campaigns WHERE name LIKE 'Campagne n° %' AND status!='canceled'").n || 0;
+  const c = db.one("SELECT id FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Préparée automatiquement%' ORDER BY id DESC LIMIT 1"); if (!c) return null;
+  const name = `Campagne n° ${last + 1}`; db.run('UPDATE campaigns SET name=? WHERE id=?', name, c.id);
+  let n = 0;
+  for (const it of db.all("SELECT i.id, p.name, p.email, p.site_flags FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='ready'", c.id)) {
+    let booking = false; try { booking = !!JSON.parse(it.site_flags || '{}').booking; } catch {}
+    const why = isFranchise(it) ? "adresse d''un réseau, d''un groupe ou d''une plateforme" : booking ? 'réservation déjà proposée sur son site' : null;
+    if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why} (retiré avant validation)' WHERE id=?`, it.id); n++; }
+  }
+  log(`Campagne ${c.id} figée sous le nom « ${name} » ; ${n} prospect(s) non pertinent(s) retiré(s)`);
+  return c.id;
+}
