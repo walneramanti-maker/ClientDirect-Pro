@@ -1,7 +1,7 @@
 // Opérations ponctuelles d'administration au démarrage, pilotées par des variables d'environnement (hébergement sans console).
 // Chacune est idempotente et journalisée ; une opération risquée refuse d'agir au moindre doute.
 import { deleteTenant } from './privacy.js';
-import { itemMessage, duplicateAddresses, isFranchise } from './campaigns.js';
+import { itemMessage, duplicateAddresses, isFranchise, siteBlocker } from './campaigns.js';
 import { displayName } from './prospect.js';
 
 const meta = (db, k) => db.one('SELECT v FROM meta WHERE k=?', k)?.v;
@@ -705,9 +705,9 @@ export function freezeNextCampaign(db, log = console.log) {
 export function cleanDraftCampaigns(db, log = console.log) {
   for (const c of db.all("SELECT id, name FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Campagne n° %'")) {
     const out = [];
-    for (const it of db.all("SELECT i.id, p.name, p.email, p.site_flags FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='ready'", c.id)) {
-      let booking = false; try { booking = !!JSON.parse(it.site_flags || '{}').booking; } catch {}
-      const why = isFranchise(it) ? "réseau, groupe, plateforme, structure publique ou adresse non valable" : booking ? 'réservation déjà proposée sur son site' : null;
+    for (const it of db.all("SELECT i.id, p.name, p.email, p.website, p.site_status, p.site_flags FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='ready'", c.id)) {
+      const sb = siteBlocker(it);
+      const why = isFranchise(it) ? "réseau, groupe, plateforme, structure publique ou adresse non valable" : sb && sb !== 'à vérifier' ? sb : null;
       if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why.replace(/'/g, "''")} (retiré avant validation)' WHERE id=?`, it.id); out.push(`${it.name} (${why})`); }
     }
     if (out.length) log(`${c.name} : ${out.length} retrait(s) avant présentation : ${JSON.stringify(out)}`);
@@ -750,4 +750,26 @@ export function fixCampaign6Names(db, log = console.log) {
   db.run("INSERT INTO meta(k,v) VALUES('campagne6_noms',?)", String(Date.now()));
   log(`Campagne n° 6 : ${fixed.length} objet(s) corrigé(s) ${JSON.stringify(fixed)}`);
   return fixed.length;
+}
+
+/**
+ * Vérification du 30/11 sur les sites eux-mêmes (campagne n° 6) : retraits décidés une seule fois.
+ * E.M.D.T.I.C : le site est celui d'une agence immobilière et l'adresse retenue (« accuil@ ») est mal orthographiée.
+ * Un Temps pour Soi : le site indiqué n'existe plus, adresse non confirmable. Moody : exploite le restaurant La Villa,
+ * qui a déjà un site complet avec page de réservation ; le message au nom « Moody » serait inadapté.
+ * Ogo Optic : prise de rendez-vous en ligne déjà proposée. Prêt à Rouler : boutique en ligne complète ouverte en 2026.
+ */
+export function verifyCampaign6Sites(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne6_sites'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 6' AND status='draft' AND channel='email'"); if (!c) return null;
+  const out = [];
+  for (const [addr, why] of [['accuil@immojean.com', "site d'une agence immobilière, adresse mal orthographiée"], ['mcyftdevents@orange.fr', 'site indiqué inexistant, adresse non confirmable'],
+    ['la.villa@wanadoo.fr', 'restaurant La Villa : site complet et page de réservation déjà en place'], ['ogo3@ogooptic.fr', 'prise de rendez-vous en ligne déjà proposée sur son site'],
+    ['pretarouler973@gmail.com', 'boutique en ligne complète déjà en place']]) {
+    const n = db.run("UPDATE campaign_items SET status='skipped', error=? WHERE campaign_id=? AND LOWER(to_addr)=? AND status='ready'", `${why} (vérifié sur le site le 30/11)`, c.id, addr).changes;
+    if (n) out.push(`${addr} (${why})`);
+  }
+  db.run("INSERT INTO meta(k,v) VALUES('campagne6_sites',?)", String(Date.now()));
+  log(`Campagne n° 6 : ${out.length} retrait(s) après vérification des sites ${JSON.stringify(out)}`);
+  return out.length;
 }

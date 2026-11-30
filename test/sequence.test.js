@@ -58,6 +58,8 @@ const app = await setup({ CAMPAIGN_SENDING: 'on', SMTP_HOST: '127.0.0.1', SMTP_P
 const { db } = app;
 // Dans ces tests, les adresses sont considérées comme déjà vérifiées (le contrôle DNS est testé à part)
 db.raw.exec("CREATE TRIGGER IF NOT EXISTS t_email_ok_i AFTER INSERT ON prospects WHEN NEW.email IS NOT NULL AND NEW.email_ok IS NULL BEGIN UPDATE prospects SET email_ok=1 WHERE id=NEW.id; END; CREATE TRIGGER IF NOT EXISTS t_email_ok_u AFTER UPDATE OF email ON prospects WHEN NEW.email IS NOT NULL AND NEW.email_ok IS NULL BEGIN UPDATE prospects SET email_ok=1 WHERE id=NEW.id; END;");
+// Données de test : site considéré comme déjà analysé (sans réservation en ligne), comme après siteAuditPass
+db.raw.exec("CREATE TRIGGER IF NOT EXISTS t_site_i AFTER INSERT ON prospects WHEN NEW.email IS NOT NULL AND NEW.site_flags IS NULL BEGIN UPDATE prospects SET site_flags='{}' WHERE id=NEW.id; END; CREATE TRIGGER IF NOT EXISTS t_site_u AFTER UPDATE OF email ON prospects WHEN NEW.email IS NOT NULL AND NEW.site_flags IS NULL BEGIN UPDATE prospects SET site_flags='{}' WHERE id=NEW.id; END;");
 test.after(() => { app.close(); smtp.srv.close(); });
 const P = await import('../src/prospect.js');
 const C = await import('../src/campaigns.js');

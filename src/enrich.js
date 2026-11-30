@@ -290,9 +290,9 @@ export async function freeEmailPass(db, { max = 60, now = Date.now() } = {}) {
     let url; try { url = new URL(/^https?:\/\//i.test(p.website) ? p.website : `https://${p.website}`); } catch { db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `free_email_${p.id}`, String(now)); continue; }
     // Page Facebook, Instagram ou plateforme de réservation : pas de site propre à lire ; marquée vue pour ne pas bloquer les suivantes
     if (!/^https?:$/.test(url.protocol) || isPlatform(p.website)) { r.plateformes = (r.plateformes || 0) + 1; db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `free_email_${p.id}`, String(now)); continue; }
-    const host = url.hostname.replace(/^www\./, ''); let found = []; let answered = false;
+    const host = url.hostname.replace(/^www\./, ''); let found = []; let answered = false; let home = null;
     for (const page of [url.origin + '/', url.origin + '/contact']) {
-      const html = await fetchPublic(page).then((h) => { answered = true; return h; }).catch((e) => { const k = String(e.cause?.code || e.name || 'erreur'); r.erreurs[k] = (r.erreurs[k] || 0) + 1; return ''; });
+      const html = await fetchPublic(page).then((h) => { answered = true; if (home === null) home = h; return h; }).catch((e) => { const k = String(e.cause?.code || e.name || 'erreur'); r.erreurs[k] = (r.erreurs[k] || 0) + 1; return ''; });
       found = [...new Set((html.replace(/&#64;|\[at\]|\(at\)/gi, '@').match(EMAIL_RE) || []).map((e) => e.toLowerCase()))].filter((e) => !BAD_EMAIL.test(e));
       if (found.length) break;
     }
@@ -304,6 +304,7 @@ export async function freeEmailPass(db, { max = 60, now = Date.now() } = {}) {
       continue;
     }
     db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `free_email_${p.id}`, String(now));
+    if (home) saveSite(db, p.id, analyzeSite({ url: url.href, html: home }), now); // page d'accueil déjà lue : analyse sans coût
     const email = found.find((e) => e.endsWith('@' + host)) || found.find((e) => /^(contact|info|bonjour|hello|accueil|devis|rdv|reservation|commande|secretariat)@/.test(e)) || found[0];
     if (email && emailOk(email)) { db.run("UPDATE prospects SET email=?, contact_source=COALESCE(contact_source,'site_public'), enriched_at=? WHERE id=? AND (email IS NULL OR email='')", email, now, p.id); r.found++; }
   }
@@ -357,5 +358,46 @@ export async function guessSitePass(db, { max = 240, now = Date.now(), fetchPage
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, parallel) }, worker));
+  return r;
+}
+
+/**
+ * Analyse gratuite (lecture directe de la page d'accueil, sans service payant) du site des entreprises joignables par e-mail
+ * dont le site n'a jamais été lu : site connu, ou adresse e-mail sur leur propre nom de domaine. Détecte la réservation en ligne
+ * déjà proposée et l'âge du site, pour ne présenter que des entreprises réellement intéressées. Entreprises déjà placées dans
+ * une campagne d'abord, puis l'Outre-mer. Site sans réponse après 3 essais : « injoignable » (écarté des campagnes).
+ */
+const FREE_DOMAINS = /^(gmail|googlemail|hotmail|outlook|live|yahoo|orange|wanadoo|free|sfr|neuf|laposte|icloud|me|aol|gmx|bbox|numericable|msn)\./i;
+export async function siteAuditPass(db, { max = 80, now = Date.now(), fetchPage = fetchPublic, parallel = 6 } = {}) {
+  const rows = db.all(`SELECT p.id, p.website, p.email FROM prospects p WHERE p.site_flags IS NULL AND p.email IS NOT NULL AND p.email!='' AND p.status NOT IN ('optout','converted','lost')
+    ORDER BY EXISTS (SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE i.prospect_id=p.id AND i.status='ready' AND c.status IN ('approved','draft')) DESC,
+      CASE WHEN p.dept IN ('973','971','972','974','976') THEN 0 ELSE 1 END, p.potential DESC LIMIT 2000`);
+  const todo = [];
+  for (const p of rows) {
+    if (todo.length >= max) break;
+    let site = p.website && !isPlatform(/^https?:/i.test(p.website) ? p.website : `https://${p.website}`) ? (/^https?:/i.test(p.website) ? p.website : `https://${p.website}`) : null;
+    const dom = String(p.email).split('@')[1] || '';
+    if (!site && dom && !FREE_DOMAINS.test(dom)) site = `https://${dom}`;
+    if (site) todo.push({ ...p, site });
+  }
+  const r = { lus: 0, reservation: 0, recents: 0, vieillissants: 0, injoignables: 0, sansReponse: 0 };
+  const one = async (p) => {
+    let html = ''; let answered = false;
+    for (const u of [p.site, p.site.replace('://', '://www.')]) {
+      html = await fetchPage(u).then((h) => { answered = true; return h; }).catch(() => '');
+      if (html) break;
+      if (p.site.includes('://www.')) break;
+    }
+    if (html) {
+      const s = analyzeSite({ url: p.site, html });
+      saveSite(db, p.id, s, now); if (!p.website) db.run("UPDATE prospects SET website=? WHERE id=? AND (website IS NULL OR website='')", p.site, p.id);
+      r.lus++; if (s.booking) r.reservation++; if (s.status === 'récent') r.recents++; else r.vieillissants++;
+      return;
+    }
+    const k = `site_audit_try_${p.id}`; const tries = Number(db.one('SELECT v FROM meta WHERE k=?', k)?.v || 0) + 1;
+    db.run('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, String(tries));
+    if (tries >= 3 || answered) { db.run("UPDATE prospects SET site_status='injoignable', site_flags=?, site_checked_at=? WHERE id=?", JSON.stringify({ status: 'injoignable' }), now, p.id); r.injoignables++; } else r.sansReponse++;
+  };
+  for (let i = 0; i < todo.length; i += parallel) await Promise.all(todo.slice(i, i + parallel).map(one));
   return r;
 }

@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './helpers.js';
+
+const app = await setup({ ADMIN_EMAIL: 'admin@cdp.fr' });
+const { db } = app;
+test.after(() => app.close());
+const P = await import('../src/prospect.js');
+const C = await import('../src/campaigns.js');
+const E = await import('../src/enrich.js');
+
+test('ciblage : site non analysé, réservation déjà en ligne, site récent ou injoignable jamais présentés', async () => {
+  const base = { siret: '', naf: '', tpl: 'garage', city: 'CAYENNE', postal: '97300', address: '', created_on: '2024-01-01', dept: '973' };
+  P.importProspects(db, [
+    { ...base, siren: '910000001', name: 'OPTIQUE RDV' }, { ...base, siren: '910000002', name: 'BOUTIQUE MODERNE' },
+    { ...base, siren: '910000003', name: 'SITE MORT' }, { ...base, siren: '910000004', name: 'GARAGE ANCIEN' }, { ...base, siren: '910000005', name: 'GARAGE SANS SITE' }]);
+  const set = (s, email) => db.run('UPDATE prospects SET email=?, email_ok=1 WHERE siren=?', email, s);
+  set('910000001', 'contact@optique-rdv.fr'); set('910000002', 'info@boutique-moderne.fr'); set('910000003', 'contact@site-mort.fr');
+  set('910000004', 'garage@ancien-garage.fr'); set('910000005', 'garagesanssite@gmail.com');
+  const one = (s) => db.one('SELECT * FROM prospects WHERE siren=?', s);
+  assert.equal(C.siteBlocker(one('910000001')), 'à vérifier', 'adresse sur un nom de domaine propre : site à lire avant toute présentation');
+  assert.equal(C.siteBlocker(one('910000005')), null, 'adresse gratuite sans site connu : présentable');
+  const pages = {
+    'https://optique-rdv.fr': '<html><head><meta name="viewport"></head><body>Prenez un rendez-vous en ligne © 2026</body></html>',
+    'https://boutique-moderne.fr': '<html><head><meta name="viewport"></head><body>Boutique © 2026</body></html>',
+    'https://ancien-garage.fr': '<html><body><font>Garage</font> © 2015</body></html>',
+  };
+  const r = await E.siteAuditPass(db, { fetchPage: async (u) => pages[u] || '' });
+  assert.equal(r.lus, 3); assert.equal(r.reservation, 1); assert.equal(r.injoignables, 1, 'site qui répond sans page lisible : injoignable');
+  assert.equal(C.siteBlocker(one('910000001')), 'réservation déjà proposée sur son site');
+  assert.equal(C.siteBlocker(one('910000002')), 'site récent déjà en place');
+  assert.equal(C.siteBlocker(one('910000003')), 'site déclaré mais injoignable');
+  assert.equal(C.siteBlocker(one('910000004')), null, 'site vieillissant sans réservation : présentable');
+  assert.equal(one('910000004').website, 'https://ancien-garage.fr', 'site déduit de l’adresse e-mail et enregistré');
+  const id = C.createCampaign(db, { channel: 'email', depts: ['973'], size: 10 });
+  const names = db.all('SELECT p.name FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=?', id).map((x) => x.name).sort();
+  assert.deepEqual(names, ['GARAGE ANCIEN', 'GARAGE SANS SITE']);
+});

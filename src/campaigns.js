@@ -1,6 +1,7 @@
 // Campagnes commerciales : sélection par filtres, aperçu, validation groupée en un clic.
 // Une campagne validée n'envoie RIEN : aucun canal d'envoi n'est branché tant que vous ne l'avez pas autorisé.
 import { isSuppressed } from './suppression.js';
+import { isPlatform } from './potential.js';
 import { config } from './config.js';
 import { demoTokenFor, displayName } from './prospect.js';
 import { optoutLink } from './privacy.js';
@@ -61,6 +62,22 @@ export const FRANCHISE = /\b(EWIGO|AVIS|HERTZ|EUROPCAR|SIXT|ADA|RENT ?A ?CAR|CAR
 export const NOT_OWN_EMAIL = /^(votre|your)[._-]?(adresse|email|mail|nom)@|@(urssaf|prestashop|districlubmedical)\.|(@(ewigo|avis|hertz|europcar|sixt|franckprovost|carrier|aplusglass|mousquetaires|delko|carglass|speedy|norauto|midas|feuvert|euromaster|vulco|pointsfrance|depiltech|saint-algue|saintalgue|tchip|groupe[a-z-]*|booksy|planity|treatwell|kiute|zenchef|thefork|lafourchette|doctolib|resalib)\.)|^(vulco|speedy|midas|norauto)[._-]|^(rh|recrutement|jobs?|candidature)@|^help\.|@(modshair|aubureau[a-z-]*)\.|^rpb[a-z0-9]*@|^(jean\.dupont|john\.doe|exemple|example|test|nom|prenom\.nom)@|-@|@ac-[a-z-]+\.fr$|\.local\.fr$|@(etre-visible|autobernard|agencycar)\.|^(president|presidence|mairie|secretariat)@|@[a-z0-9-]*(mairie|ville-|cc-|agglo|hopital|ch-)[a-z0-9-]*\./i;
 // Structures publiques, hospitalières, scolaires et associatives : jamais clientes d'un abonnement commercial
 export const PUBLIC_ENTITY = /^(COMMUNE|MAIRIE|VILLE D[EU']|CENTRE HOSPITALIER|CHU|CENTRE COMMUNAL|CCAS|ASSOCIATION|ASS |COLLEGE|LYCEE|ECOLE|SYNDICAT|COMMUNAUTE|DEPARTEMENT|REGION|COLLECTIVITE|ETABLISSEMENT PUBLIC|OFFICE|SERVICE)\b/i;
+const FREE_MAIL = /@(gmail|googlemail|hotmail|outlook|live|yahoo|orange|wanadoo|free|sfr|neuf|laposte|icloud|me|aol|gmx|bbox|numericable|msn)\./i;
+/**
+ * Ciblage (30/11) : n'est présentée ou contactée qu'une entreprise à qui le site ClientDirect Pro apporte quelque chose.
+ * Écartées : réservation déjà en ligne, site récent déjà en place, site déclaré mais injoignable. Une entreprise qui a un site
+ * (adresse du site connue ou e-mail sur son propre nom de domaine) n'est retenue qu'une fois ce site lu et analysé.
+ * Renvoie le motif d'exclusion ; « à vérifier » signifie : attendre l'analyse gratuite du site (siteAuditPass).
+ */
+export function siteBlocker(p) {
+  let f = {}; try { f = JSON.parse(p.site_flags || '{}') || {}; } catch { f = {}; }
+  if (f.booking) return 'réservation déjà proposée sur son site';
+  if (p.site_status === 'récent') return 'site récent déjà en place';
+  if (p.site_status === 'injoignable') return 'site déclaré mais injoignable';
+  const hasSite = (p.website && !isPlatform(/^https?:/i.test(p.website) ? p.website : `https://${p.website}`)) || (/@/.test(p.email || '') && !FREE_MAIL.test(p.email));
+  if (hasSite && !p.site_flags) return 'à vérifier';
+  return null;
+}
 export const isFranchise = (p) => FRANCHISE.test(String(p.name || '')) || NOT_OWN_EMAIL.test(String(p.email || '')) || PUBLIC_ENTITY.test(String(p.name || '').trim());
 /**
  * Sélection équilibrée : moitié Outre-mer, moitié métropole quand il y a assez de prospects qualifiés (sinon l'autre moitié
@@ -80,7 +97,7 @@ export function createCampaign(db, { name, channel, depts = [], tpls = [], minSc
   // Jamais deux fois la même adresse : ni dans cette campagne, ni déjà présente dans une autre campagne en cours ou passée
   const used = new Set(db.all("SELECT LOWER(i.to_addr) a FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status!='canceled' AND c.channel='email' AND i.to_addr IS NOT NULL").map((r) => r.a));
   const rows0 = db.all(`SELECT p.* FROM prospects p WHERE ${q.where} ORDER BY p.potential DESC, p.score DESC, p.id LIMIT ?`, ...q.args, balance ? 5000 : size * 2).filter((p) => !isSuppressed(db, p))
-    .filter((p) => !isFranchise(p))
+    .filter((p) => !isFranchise(p) && !siteBlocker(p))
     .filter((p) => { if (channel !== 'email') return true; const k = String(p.email || '').toLowerCase(); if (!k || used.has(k)) return false; used.add(k); return true; });
   const rows = balance ? balanced(rows0, size) : rows0.slice(0, size);
   if (!rows.length) throw new Error('Aucune entreprise ne correspond à ces critères (coordonnées requises pour ce canal).');
@@ -148,6 +165,10 @@ export async function sendNext(db, { now = Date.now(), send = sendMail } = {}) {
     if (!businessHours(it, now)) continue;
     const step = it.follow ? it.step + 1 : 0;
     const p = db.one('SELECT * FROM prospects WHERE id=?', it.prospect_id);
+    // Contrôle du ciblage juste avant le premier envoi : jamais d'e-mail à une entreprise qui a déjà ce que nous proposons
+    const why = it.follow ? null : siteBlocker(p);
+    if (why === 'à vérifier') continue; // le site sera lu par l'analyse gratuite horaire, puis l'envoi reprendra
+    if (why) { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `${why} (contrôle avant envoi)`, it.id); continue; }
     const m = step === 0 && it.subject ? { subject: it.subject, text: it.message } : itemMessage(db, p, 'email', step);
     db.run("INSERT INTO meta(k,v) VALUES('campaign_last_send',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", String(now));
     const stop = (/\/stop\/[A-Za-z0-9_-]+/.exec(m.text) || [''])[0];

@@ -136,6 +136,7 @@ export async function runJobs(db, now = Date.now()) {
     // E-mails publics lus directement sur le site des entreprises (gratuit), 30 sites par heure au plus
     if (!config.disableJobs && (now - lastRun(db, 'job.freeemail') > 55 * 60e3 || (!db.one("SELECT 1 FROM meta WHERE k='free_email_boot_v3'") && (db.run("INSERT OR IGNORE INTO meta(k,v) VALUES('free_email_boot_v3','1')"), true)))) { mark(db, 'job.freeemail', now); r.freeEmail = background('freeemail', () => freeEmailPass(db, { now }), 'E-mails publics (gratuit)'); }
     // Sites retrouvés gratuitement (nom + extension probable, vérifiés par ville ou code postal), Outre-mer d'abord, 25 par heure
+    if (!config.disableJobs && now - lastRun(db, 'job.siteaudit') > 25 * 60e3) { mark(db, 'job.siteaudit', now); r.siteAudit = background('siteaudit', async () => { const { siteAuditPass } = await import('./enrich.js'); const res = await siteAuditPass(db, { now }); const B = await import('./bootops.js'); B.cleanDraftCampaigns(db); console.log('Analyse gratuite des sites des prospects :', JSON.stringify(res)); return res; }, 'Sites des prospects analysés (gratuit)'); }
     if (!config.disableJobs && now - lastRun(db, 'job.guesssite') > 55 * 60e3) { mark(db, 'job.guesssite', now); r.guessSite = background('guesssite', async () => { const { guessSitePass } = await import('./enrich.js'); return guessSitePass(db, { now }); }, 'Sites retrouvés (gratuit)'); }
   }
   // 13. Parrainage et partenariat : validation des récompenses après 30 jours (une fois par jour)
