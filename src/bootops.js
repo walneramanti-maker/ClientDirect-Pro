@@ -713,3 +713,27 @@ export function cleanDraftCampaigns(db, log = console.log) {
     if (out.length) log(`${c.name} : ${out.length} retrait(s) avant présentation : ${JSON.stringify(out)}`);
   }
 }
+
+/**
+ * Décision de l'administrateur du 30/11 : la campagne n° 6 (brouillon) reçoit les entreprises de Guyane déjà qualifiées
+ * (adresse vérifiée, jamais contactées, hors réseaux et structures publiques) et Psy Régent en est retiré. Une seule fois.
+ */
+export function addGuyaneToCampaign6(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne6_guyane'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 6' AND status='draft' AND channel='email'"); if (!c) return null;
+  db.run("UPDATE campaign_items SET status='skipped', error='retiré par l''administrateur (30/11)' WHERE campaign_id=? AND to_addr='psychologue.regent@gmail.com'", c.id);
+  const cands = db.all(`SELECT p.* FROM prospects p WHERE p.dept='973' AND p.email_ok=1 AND p.status NOT IN ('optout') AND p.bounced_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM campaign_items i JOIN campaigns k ON k.id=i.campaign_id WHERE k.status!='canceled' AND k.channel='email' AND (i.prospect_id=p.id OR LOWER(i.to_addr)=LOWER(p.email)))
+    AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.prospect_id=p.id AND t.status!='demo') ORDER BY p.potential DESC`);
+  const added = [], skipped = [];
+  for (const p of cands) {
+    let booking = false; try { booking = !!JSON.parse(p.site_flags || '{}').booking; } catch {}
+    if (isFranchise(p) || booking) { skipped.push(`${p.name} (${booking ? 'réservation déjà en ligne' : 'réseau, groupe ou structure publique'})`); continue; }
+    const m = itemMessage(db, p, 'email', 0);
+    db.run("INSERT OR IGNORE INTO campaign_items(campaign_id,prospect_id,to_addr,message,subject,status) VALUES(?,?,?,?,?,'ready')", c.id, p.id, p.email, m.text, m.subject);
+    added.push(`${p.name} (${p.city})`);
+  }
+  db.run("INSERT INTO meta(k,v) VALUES('campagne6_guyane',?)", String(Date.now()));
+  log(`Campagne n° 6 : ${added.length} entreprise(s) de Guyane ajoutée(s) ${JSON.stringify(added)} ; écartées ${JSON.stringify(skipped)} ; Psy Régent retiré`);
+  return { added: added.length };
+}
