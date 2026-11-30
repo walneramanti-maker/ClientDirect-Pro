@@ -25,12 +25,13 @@ export function dailyReport(db, { days = 30, now = Date.now() } = {}) {
     if (!fixedOf.has(m)) fixedOf.set(m, db.one('SELECT COALESCE(SUM(amount_cents),0) c FROM expenses WHERE month=? OR (recurring=1 AND month<=?)', m, m).c / 100 / daysInMonth(m));
     r.fraisFixes = fixedOf.get(m);
   }
-  const list = [...rows.values()].map((r) => ({ ...r, revenus: r2(r.revenus), fraisStripe: r2(r.fraisStripe), fraisFixes: r2(r.fraisFixes), benefice: r2(r.revenus - r.fraisStripe - r.fraisFixes) })).reverse();
+  const list = [...rows.values()].map((r) => ({ ...r, _fraisFixes: r.fraisFixes, revenus: r2(r.revenus), fraisStripe: r2(r.fraisStripe), fraisFixes: r2(r.fraisFixes), benefice: r2(r.revenus - r.fraisStripe - r.fraisFixes) })).reverse();
   // Coûts variables du mois en cours (IA, e-mails, WhatsApp), comptés au mois car l'IA est mesurée par mois
   const month = dayIso(now).slice(0, 7); const tc = tenantCosts(db, month);
   const variables = r2(tc.rows.reduce((a, x) => a + (x.costs.ai || 0) + (x.costs.email || 0) + (x.costs.whatsapp || 0), 0));
   const mois = list.filter((r) => r.day.startsWith(month));
-  const sum = (k) => r2(mois.reduce((a, r) => a + r[k], 0));
+  // Frais fixes : somme des parts journalières non arrondies (6,70 € / 30 jours = 0,2233 € ; arrondir chaque jour à 0,22 € faisait perdre 0,10 €)
+  const sum = (k) => r2(mois.reduce((a, r) => a + (k === 'fraisFixes' ? r._fraisFixes : r[k]), 0));
   const abonnes = db.one(`SELECT COUNT(*) n FROM tenants t WHERE ${REAL} AND t.status IN ('active','past_due')`).n;
   const essais = db.one(`SELECT COUNT(*) n FROM tenants t WHERE ${REAL} AND t.status='trial'`).n;
   return { jours: list, mois: { month, inscriptions: sum('inscriptions'), revenus: sum('revenus'), fraisStripe: sum('fraisStripe'), fraisFixes: sum('fraisFixes'), coutsVariables: variables, benefice: r2(sum('revenus') - sum('fraisStripe') - sum('fraisFixes') - variables) }, abonnes, essais };
@@ -90,7 +91,8 @@ export function commercialReport(db, now = Date.now()) {
   const entonnoir = { aujourdhui: funnelReport(db, day, day), septJours: funnelReport(db, ago(6), day), total: funnelReport(db, '2000-01-01', day) };
   // Résumé lisible : les chiffres qui comptent, sans robots ni consultations de l'administrateur
   const hier = funnelReport(db, ago(1), ago(1));
-  const essentiel = { visiteursReelsHier: hier.etapes.visite, visiteursReels7j: entonnoir.septJours.etapes.visite, demosConsulteesHier: hier.etapes.demo_vue, demosConsultees7j: entonnoir.septJours.etapes.demo_vue,
+  const essentiel = { visiteursReelsHier: hier.trafic.humain, visiteursReels7j: entonnoir.septJours.trafic.humain, // humains confirmés par la balise du navigateur (robots, contrôles et administrateur exclus)
+    visitesBrutes7j: entonnoir.septJours.etapes.visite, demosConsulteesHier: hier.etapes.demo_vue, demosConsultees7j: entonnoir.septJours.etapes.demo_vue,
     inscriptionsMois: clients.inscriptionsMois, abonnesPayants: clients.abonnesPayants, chiffreAffairesMois: argent.encaisseMois, depensesMois: argent.depensesMois, beneficeNetMois: argent.beneficeNetMois };
   return { jour: day, essentiel, parTerritoire: territoryReport(db, now), prospection, entonnoir, clients, parFormule, argent, servicesPayants };
 }
