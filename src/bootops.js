@@ -737,3 +737,17 @@ export function addGuyaneToCampaign6(db, log = console.log) {
   log(`Campagne n° 6 : ${added.length} entreprise(s) de Guyane ajoutée(s) ${JSON.stringify(added)} ; écartées ${JSON.stringify(skipped)} ; Psy Régent retiré`);
   return { added: added.length };
 }
+
+/** Campagne n° 6 : messages recalculés quand une forme juridique restait en fin de nom (ex. « Ogo Optic Sas »). Une seule fois. */
+export function fixCampaign6Names(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne6_noms'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 6' AND status='draft' AND channel='email'"); if (!c) return null;
+  const fixed = [];
+  for (const it of db.all("SELECT p.*, i.id AS item_id FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='ready' AND (i.subject LIKE '% Sas %' OR i.subject LIKE '% Sarl %')", c.id)) {
+    const m = itemMessage(db, it, 'email', 0);
+    db.run('UPDATE campaign_items SET message=?, subject=? WHERE id=?', m.text, m.subject, it.item_id); fixed.push(m.subject);
+  }
+  db.run("INSERT INTO meta(k,v) VALUES('campagne6_noms',?)", String(Date.now()));
+  log(`Campagne n° 6 : ${fixed.length} objet(s) corrigé(s) ${JSON.stringify(fixed)}`);
+  return fixed.length;
+}

@@ -114,7 +114,7 @@ export function displayName(raw) {
   // Enseigne tronquée par le registre (« LE RELAIS DE LA HAGUE (LE RELAIS DE LA HAGU) ») : le nom complet est préférable
   const head = m ? raw.slice(0, m.index).trim() : '';
   const cut = m && !sigle && head.length > m[1].trim().length && head.toUpperCase().startsWith(m[1].trim().toUpperCase());
-  let s = (m && !sigle && !cut ? m[1] : m ? head : raw || '').trim().replace(LEGAL_FORMS, '').trim();
+  let s = (m && !sigle && !cut ? m[1] : m ? head : raw || '').trim().replace(LEGAL_FORMS, '').replace(/\s+(SAS|SARL|SASU|EURL)$/i, '').trim();
   if (s === s.toUpperCase()) {
     s = s.toLowerCase().replace(/(^|[\s'’\-&.(])([a-zà-ÿ])/g, (x, a, b) => a + b.toUpperCase()).replace(/(?<=\s)(De|Du|Des|La|Le|Les|Et|Aux?|En|Sur|Sous)(?=\s)/g, (x) => x.toLowerCase()).replace(/(?<=\s)([LD])['’]/g, (x) => x.toLowerCase());
     // Sigles : mots courts avec chiffre ou sans voyelle (« S2R », « PW », « IYB ») restent en capitales
