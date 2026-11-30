@@ -35,7 +35,18 @@ export function effectiveCap(db, now = Date.now()) {
   const before = creditsUsed(db, now) - usedToday(db, now);
   return Math.min(cap, before + Math.ceil(Math.max(0, cap - before) / daysLeft));
 }
-export function enrichEnabled(db) { return !!config.firecrawlKey && enrichCap(db) > 0; }
+// Garde-fou « aucune dépense » : si le solde de crédits Firecrawl connu tombe sous 20, l'enrichissement s'arrête de lui-même
+// (jamais de dépassement ni de rechargement). Le solde est relevé au démarrage et chaque jour.
+export function enrichEnabled(db) { const rem = meta(db, 'firecrawl_remaining'); return !!config.firecrawlKey && enrichCap(db) > 0 && (rem == null || Number(rem) > 20); }
+/** Solde réel du compte Firecrawl (lecture seule) : crédits restants et crédits du forfait. */
+export async function firecrawlCredits(db) {
+  if (!config.firecrawlKey) return { cle: false };
+  const res = await net.fetch(`${API()}/v2/team/credit-usage`, { headers: { authorization: `Bearer ${config.firecrawlKey}` }, signal: AbortSignal.timeout(20000) });
+  const j = await res.json().catch(() => ({})); const d = j.data || j;
+  const out = { http: res.status, restants: d.remaining_credits ?? d.remainingCredits ?? null, forfait: d.plan_credits ?? d.planCredits ?? null, debutPeriode: d.billing_period_start ?? d.billingPeriodStart ?? null, finPeriode: d.billing_period_end ?? d.billingPeriodEnd ?? null };
+  if (out.restants != null) setMeta(db, 'firecrawl_remaining', String(out.restants));
+  return { ...out, plafondMensuelApplication: enrichCap(db), utilisesCeMois: creditsUsed(db), enrichissementActif: enrichEnabled(db) };
+}
 
 /** Mots significatifs d'un nom d'entreprise, sans formes juridiques ni mots vides. */
 const STOP = new Set(['guyane', 'guadeloupe', 'martinique', 'reunion', 'mayotte', 'france', 'saint', 'sainte', 'st', 'ste', 'sur', 'en', 'centre', 'ville', 'sarl', 'sas', 'sasu', 'eurl', 'ei', 'snc', 'sci', 'et', 'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'a', 'au', 'aux', 'chez', 'garage', 'auto', 'automobile', 'restaurant', 'snack', 'salon', 'coiffure', 'institut', 'beaute', 'location', 'multiservice', 'multiservices', 'services', 'service']);
