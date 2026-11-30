@@ -736,6 +736,13 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     db.run("UPDATE rewards SET status='paid', updated_at=? WHERE id=? AND kind='commission' AND status='approved'", Date.now(), Number(c.params.id));
     audit(db, { action: 'commission.versee', detail: String(c.params.id), ip: c.ip }); redirect(c.res, '/admin/partenaires');
   });
+  on('GET', '/admin/commercial', async (c) => {
+    requireAdmin(c);
+    const { commercialReport } = await import('./daily.js'); const { campaignFunnel } = await import('./campaigns.js');
+    const rep = commercialReport(db, Date.now());
+    const camps = db.all("SELECT id, name FROM campaigns WHERE channel='email' AND status='approved' ORDER BY id DESC").map((k) => { const f = campaignFunnel(db, k.id); return { campagne: k.name, envoyes: f.steps[0] || 0, relances: (f.steps[1] || 0) + (f.steps[2] || 0), enAttente: f.waiting, rebonds: f.bounced, demos: db.one("SELECT COALESCE(SUM(n),0) n FROM funnel WHERE step='demo_campagne' AND channel=?", `campagne:${k.id}`).n, reponses: f.replied, inscriptions: f.signups, abonnes: f.paying }; });
+    html(c.res, V.adminCommercial(csrfToken(c), rep, camps));
+  });
   on('GET', '/admin/journal', async (c) => { requireAdmin(c); const { dailyReport } = await import('./daily.js'); html(c.res, V.adminDaily(csrfToken(c), dailyReport(db))); });
   on('GET', '/admin/pret', (c) => { requireAdmin(c); html(c.res, V.adminReadiness(csrfToken(c), readiness(db), c.url.searchParams.get('msg') || '', maintenanceOn(db))); });
   // Migration sans perte : 1) maintenance (plus aucune écriture), 2) dernière sauvegarde, 3) test de restauration de CETTE sauvegarde

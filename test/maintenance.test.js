@@ -78,4 +78,9 @@ test('tableau de bord quotidien : inscriptions, nouveaux abonnés, revenus, dép
   assert.equal(today.benefice, Math.round((548 - today.fraisStripe - today.fraisFixes) * 100) / 100);
   const a = await admin(); const page = await a.get('/admin/journal');
   assert.equal(page.status, 200); assert.match(page.text, /Tableau de bord quotidien/); assert.match(page.text, /548\s€/);
+  // Tableau de bord commercial : tous les compteurs de la directive, avec leur définition, réservé à l'administrateur
+  const com = await a.get('/admin/commercial');
+  assert.equal(com.status, 200);
+  for (const lib of ['visiteurs humains', 'démonstrations consultées', 'inscriptions réelles', 'essais en cours', 'abonnés payants', 'places offre de lancement', 'bénéfice net du mois', 'entreprises recensées', 'entreprises qualifiées', 'entreprises contactées', 'envois réussis', 'rebonds', 'partenaires contactés', 'incidents ouverts', 'Par territoire']) assert.match(com.text, new RegExp(lib), lib);
+  assert.notEqual((await app.client().get('/admin/commercial')).status, 200, 'réservé à l’administrateur');
 });

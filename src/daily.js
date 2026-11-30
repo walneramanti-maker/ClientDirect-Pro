@@ -4,6 +4,8 @@
 import { config } from './config.js';
 import { tenantCosts } from './costs.js';
 import { funnelReport } from './funnel.js';
+import { siteBlocker, isFranchise } from './campaigns.js';
+import { launchState } from './launch.js';
 
 const REAL = "t.example=0 AND COALESCE(t.internal,0)=0 AND t.status!='demo' AND COALESCE(t.source,'')!='autotest' AND COALESCE(t.source,'') NOT LIKE 'utm:controle%'";
 const dayIso = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -57,6 +59,12 @@ export function commercialReport(db, now = Date.now()) {
     oppositions: n("SELECT COUNT(*) n FROM prospects WHERE status='optout'"),
     rebonds: n('SELECT COUNT(*) n FROM prospects WHERE bounced_at IS NOT NULL'),
     demosVues: db.one("SELECT COALESCE(SUM(n),0) n FROM visits_source WHERE source='demo'").n,
+    // Qualifiées : adresse vérifiée, sans rebond ni opposition, hors réseaux et structures publiques, site analysé sans offre équivalente
+    qualifiees: db.all("SELECT name, email, website, site_status, site_flags FROM prospects WHERE email_ok=1 AND bounced_at IS NULL AND status IN ('new','contacted')").filter((p) => !isFranchise(p) && !siteBlocker(p)).length,
+    envoisReussis: n('SELECT COUNT(*) n FROM campaign_sends'),
+    envoisReussisAujourdhui: n('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=?', d0),
+    partenairesContactes: n("SELECT COUNT(*) n FROM partner_outreach WHERE status='sent'"),
+    partenairesEnAttente: n("SELECT COUNT(*) n FROM partner_outreach WHERE status='ready'"),
     campagnesEnAttente: n("SELECT COUNT(*) n FROM campaigns WHERE status='draft'"),
     campagnesActives: n("SELECT COUNT(*) n FROM campaigns c WHERE status='approved' AND EXISTS (SELECT 1 FROM campaign_items i WHERE i.campaign_id=c.id AND i.status='ready')")
   };
@@ -71,6 +79,8 @@ export function commercialReport(db, now = Date.now()) {
     impayes: n(`SELECT COUNT(*) n FROM tenants t WHERE ${REAL} AND t.status='past_due'`),
     resilies: n(`SELECT COUNT(*) n FROM tenants t WHERE ${REAL} AND t.status='canceled'`)
   };
+  clients.placesOffreLancement = launchState().places;
+  const incidents = { ouverts: n('SELECT COUNT(*) n FROM incidents WHERE resolved_at IS NULL'), critiquesOuverts: n("SELECT COUNT(*) n FROM incidents WHERE resolved_at IS NULL AND severity='critical'"), resolus7j: n('SELECT COUNT(*) n FROM incidents WHERE resolved_at>=?', now - 7 * 864e5) };
   clients.tauxConversion = clients.inscriptionsTotal ? r2((clients.abonnesPayants / clients.inscriptionsTotal) * 100) : 0;
   const parFormule = Object.fromEntries(['essentiel', 'pro', 'premium'].map((p) => [p, n(`SELECT COUNT(*) n FROM tenants t WHERE ${REAL} AND t.status IN ('active','past_due') AND t.plan=?`, p)]));
   const mrr = ['essentiel', 'pro', 'premium'].reduce((a, p) => a + parFormule[p] * ({ essentiel: 79, pro: 149, premium: 249 }[p]), 0);
@@ -94,7 +104,7 @@ export function commercialReport(db, now = Date.now()) {
   const essentiel = { visiteursReelsHier: hier.trafic.humain, visiteursReels7j: entonnoir.septJours.trafic.humain, // humains confirmés par la balise du navigateur (robots, contrôles et administrateur exclus)
     visitesBrutes7j: entonnoir.septJours.etapes.visite, demosConsulteesHier: hier.etapes.demo_vue, demosConsultees7j: entonnoir.septJours.etapes.demo_vue,
     inscriptionsMois: clients.inscriptionsMois, abonnesPayants: clients.abonnesPayants, chiffreAffairesMois: argent.encaisseMois, depensesMois: argent.depensesMois, beneficeNetMois: argent.beneficeNetMois };
-  return { jour: day, essentiel, parTerritoire: territoryReport(db, now), prospection, entonnoir, clients, parFormule, argent, servicesPayants };
+  return { jour: day, essentiel, parTerritoire: territoryReport(db, now), prospection, entonnoir, clients, parFormule, argent, servicesPayants, incidents };
 }
 
 /** Résultats par territoire : prospects, e-mails envoyés, réponses, inscriptions, abonnés, chiffre d'affaires et bénéfice net du mois. */

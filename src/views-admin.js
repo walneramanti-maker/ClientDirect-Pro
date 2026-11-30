@@ -31,7 +31,7 @@ export const icon = (k, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24
 // Contexte de l'administrateur connecté (nom, alertes), fixé à chaque requête d'administration
 let ADMIN = { name: 'Administrateur', alerts: 0 };
 export const setAdminContext = (c) => { ADMIN = { name: c.name || 'Administrateur', alerts: Number(c.alerts) || 0 }; };
-const NAV = [['/admin', 'Tableau de bord', 'home', 'home'], ['/admin/clients', 'Entreprises', 'clients', 'clients'], ['/admin/prospection', 'Prospection', 'pros', 'pros'], ['/admin/campagnes', 'Campagnes', 'camp', 'camp'], ['/admin/paiements', 'Paiements', 'pay', 'pay'], ['/admin/tickets', 'Tickets', 'tick', 'tick'], ['/admin/rentabilite', 'Rentabilité', 'profit', 'profit'], ['/admin/bilan', 'Bilan', 'bilan', 'bilan'], ['/admin/partenaires', 'Partenaires', 'partners', 'partners'], ['/admin/journal', 'Quotidien', 'jour', 'jour'], ['/admin/parametres', 'Paramètres', 'set', 'set']];
+const NAV = [['/admin', 'Tableau de bord', 'home', 'home'], ['/admin/commercial', 'Commercial', 'bilan', 'commercial'], ['/admin/clients', 'Entreprises', 'clients', 'clients'], ['/admin/prospection', 'Prospection', 'pros', 'pros'], ['/admin/campagnes', 'Campagnes', 'camp', 'camp'], ['/admin/paiements', 'Paiements', 'pay', 'pay'], ['/admin/tickets', 'Tickets', 'tick', 'tick'], ['/admin/rentabilite', 'Rentabilité', 'profit', 'profit'], ['/admin/bilan', 'Bilan', 'bilan', 'bilan'], ['/admin/partenaires', 'Partenaires', 'partners', 'partners'], ['/admin/journal', 'Quotidien', 'jour', 'jour'], ['/admin/parametres', 'Paramètres', 'set', 'set']];
 const TAB_SHORT = { home: 'Accueil', clients: 'Entreprises', pros: 'Prospects', camp: 'Campagnes' };
 function adminShell(csrf, active, body) {
   const act = active === 'pret' ? 'set' : active;
@@ -302,4 +302,39 @@ export function adminSettings(csrf, d) {
   return adminShell(csrf, 'set', `<h1>Paramètres</h1>
   <div class="kgrid three"><a class="kc glass c-blue" href="/admin/pret"><span class="ki">${icon('set')}</span><span class="kl">Environnement</span><strong>${esc(d.env)}</strong><span class="go-arrow" aria-hidden="true">→</span></a><a class="kc glass ${d.sending ? 'c-green' : 'c-violet'}" href="/admin/campagnes"><span class="ki">${icon('camp')}</span><span class="kl">Envoi des campagnes</span><strong>${d.sending ? 'Activé' : 'Désactivé'}</strong><span class="ks">${d.sending ? 'campagnes validées uniquement' : 'rien ne part sans votre validation'}</span><span class="go-arrow" aria-hidden="true">→</span></a><a class="kc glass c-sky" href="/admin/pret"><span class="ki">${icon('dl')}</span><span class="kl">Dernière sauvegarde</span><strong>${d.lastBackup ? dtfr(d.lastBackup.created_at) : 'aucune'}</strong><span class="go-arrow" aria-hidden="true">→</span></a></div>
   <section class="card"><div class="qa">${links.map(([h, ic, t, sub]) => `<a class="c-blue tall" href="${h}">${icon(ic)}<span><b>${esc(t)}</b><br><span class="small muted">${esc(sub)}</span></span></a>`).join('')}</div></section>`);
+}
+
+/** Tableau de bord commercial : chiffres réels, recalculés à chaque affichage (et toutes les 2 minutes), définitions affichées. */
+export function adminCommercial(csrf, c, campagnes) {
+  const P = c.prospection, C = c.clients, A = c.argent, E = c.essentiel, I = c.incidents || {};
+  const k = (v, label, def) => `<div class="k" title="${esc(def)}"><strong>${v}</strong><span>${esc(label)}</span><small class="muted">${esc(def)}</small></div>`;
+  const e = (x) => euros(x);
+  const terr = Object.values(c.parTerritoire || {}).map((t) => `<tr><td>${esc(t.territoire)}</td><td class="num">${t.prospects}</td><td class="num">${t.joignablesEmail}</td><td class="num">${t.emailsEnvoyes}</td><td class="num">${t.reponses}</td><td class="num">${t.inscriptions}</td><td class="num">${t.abonnes}</td></tr>`).join('');
+  const camp = campagnes.map((r) => `<tr><td>${esc(r.campagne)}</td><td class="num">${r.envoyes}</td><td class="num">${r.relances}</td><td class="num">${r.enAttente}</td><td class="num">${r.rebonds}</td><td class="num">${r.demos}</td><td class="num">${r.reponses}</td><td class="num">${r.inscriptions}</td><td class="num">${r.abonnes}</td></tr>`).join('');
+  return adminShell(csrf, 'commercial', `<meta http-equiv="refresh" content="120"><h1>Tableau de bord commercial</h1>
+  <p class="muted">Chiffres réels calculés à l'instant (${new Date().toLocaleString('fr-FR', { timeZone: 'America/Cayenne' })}, heure de Cayenne), actualisés toutes les 2 minutes. Comptes de test, contrôles internes, exemples et robots exclus.</p>
+  <h2>Résultats</h2><div class="kpis">
+  ${k(E.visiteursReels7j, 'visiteurs humains (7 j)', 'Navigateurs réels confirmés ; robots, contrôles et administrateur exclus')}
+  ${k(E.demosConsultees7j, 'démonstrations consultées (7 j)', 'Ouvertures de démonstration par un humain (ni robot, ni administrateur)')}
+  ${k(C.inscriptionsTotal, 'inscriptions réelles', 'Comptes créés par des entreprises réelles (tests et contrôles exclus)')}
+  ${k(C.essaisEnCours, 'essais en cours', 'Essais gratuits de 14 jours non terminés')}
+  ${k(C.abonnesPayants, 'abonnés payants', 'Abonnements actifs ou en impayé passager')}
+  ${k(C.placesOffreLancement, 'places offre de lancement', 'Mise en service offerte : places restantes sur 10')}</div>
+  <h2>Argent du mois en cours</h2><div class="kpis">
+  ${k(e(A.encaisseMois), 'encaissé ce mois', 'Factures payées dans Stripe, comptes réels uniquement')}
+  ${k(e(A.revenuRecurrentMensuel), 'revenu récurrent mensuel', 'Somme des abonnements mensuels HT en cours')}
+  ${k(e(A.depensesMois), 'dépenses du mois', 'Frais fixes au prorata des jours + frais Stripe + coûts variables')}
+  ${k(e(A.beneficeNetMois), 'bénéfice net du mois', 'Encaissé moins dépenses')}</div>
+  <h2>Prospection</h2><div class="kpis">
+  ${k(P.prospects, 'entreprises recensées', 'Registre des entreprises, hors oppositions : ce n’est pas un résultat commercial')}
+  ${k(P.qualifiees, 'entreprises qualifiées', 'Adresse vérifiée, sans rebond ni opposition, hors réseaux, site analysé sans offre équivalente')}
+  ${k(P.contactesTotal, 'entreprises contactées', 'Entreprises ayant reçu au moins un e-mail')}
+  ${k(P.envoisReussis, 'envois réussis', 'E-mails acceptés par le serveur du destinataire (premiers messages et relances)')}
+  ${k(P.rebonds, 'rebonds', 'Adresses revenues en erreur')}
+  ${k(P.reponses, 'réponses', 'Entreprises ayant répondu (hors rebonds)')}
+  ${k(P.oppositions, 'oppositions', 'Demandes de ne plus être contacté')}
+  ${k(P.partenairesContactes, 'partenaires contactés', `Cabinets comptables, réseaux d'aide… (${P.partenairesEnAttente} en attente d'envoi)`)}</div>
+  <h2>Campagnes</h2><div class="scroll"><table class="list"><thead><tr><th>Campagne</th><th class="num">Envoyés</th><th class="num">Relances</th><th class="num">En attente</th><th class="num">Rebonds</th><th class="num">Démos ouvertes</th><th class="num">Réponses</th><th class="num">Inscriptions</th><th class="num">Abonnés</th></tr></thead><tbody>${camp || '<tr><td colspan="9">Aucune campagne validée.</td></tr>'}</tbody></table></div>
+  <h2>Par territoire</h2><div class="scroll"><table class="list"><thead><tr><th>Territoire</th><th class="num">Recensées</th><th class="num">Joignables</th><th class="num">E-mails envoyés</th><th class="num">Réponses</th><th class="num">Inscriptions</th><th class="num">Abonnés</th></tr></thead><tbody>${terr}</tbody></table></div>
+  <h2>Incidents techniques</h2><div class="kpis">${k(I.ouverts ?? 0, 'incidents ouverts', 'Problèmes détectés automatiquement et non résolus')}${k(I.critiquesOuverts ?? 0, 'critiques ouverts', 'Vous êtes prévenu immédiatement par e-mail')}${k(I.resolus7j ?? 0, 'résolus (7 j)', 'Incidents refermés au cours des 7 derniers jours')}</div>`);
 }

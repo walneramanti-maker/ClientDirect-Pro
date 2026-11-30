@@ -55,3 +55,6 @@ Les autorisations techniques correspondantes sont dans `.claude/settings.json` (
 - La phase de développement est terminée. Plus d'améliorations techniques non indispensables, de nouveaux tests répétitifs ni de modifications permanentes.
 - Priorités uniquement : prospection, acquisition, conversion des essais en abonnements, surveillance du site, correction des vrais dysfonctionnements (correction minimale, tests verts, déploiement, vérification en ligne).
 - Un seul rapport par jour : le bilan quotidien programmé (7 h 37, heure de Cayenne). Ne solliciter le propriétaire qu'en cas de problème majeur ou de décision indispensable, en regroupant les validations.
+
+# Exploitation technique
+- Render (disque persistant) arrête l'ancienne instance avant de démarrer la nouvelle : chaque déploiement provoque environ 1 à 2 minutes d'indisponibilité (erreurs 502). Regrouper les corrections en un seul déploiement, de préférence hors des heures ouvrées des territoires (avant 12 h UTC ou après 22 h UTC), sauf correction urgente.

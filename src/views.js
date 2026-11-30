@@ -319,7 +319,7 @@ export function legalPage(kind) {
   return layout(t(title), `<header class="mk"><div class="wrap row"><a class="logo" href="/">ClientDirect Pro</a>${langSwitch('/' + kind)}</div></header><main class="band legal"><div class="wrap"><h1>${t(title)}</h1>${body}<p class="note">${t('Dernière mise à jour : 25 novembre 2026.')}</p></div></main>${FOOT()}`, { head: `<meta name="description" content="${esc(t(LEGAL_DESC[kind] || title))}"><link rel="canonical" href="${esc(config.baseUrl)}/${kind}">` });
 }
 export { adminClients, adminClient, adminPayments, adminTickets, adminSettings, setAdminContext } from './views-admin.js';
-export { adminDashboard, adminTicket, adminProspects, adminProfit, adminReview, adminPartners, adminCampaigns, adminCampaign, adminReadiness, adminDaily } from './views-admin.js';
+export { adminDashboard, adminTicket, adminProspects, adminProfit, adminReview, adminPartners, adminCampaigns, adminCampaign, adminReadiness, adminDaily, adminCommercial } from './views-admin.js';
 
 /** Pages par métier : point d'entrée naturel depuis Google (« site internet garage avec rendez-vous », etc.). */
 /** Page locale d'un territoire (référencement) : contenu propre, villes, TVA, indicatif, métiers, inscription pré-réglée. */

@@ -828,6 +828,8 @@ export async function campaignResults(db, log = console.log) {
     out.push({ campagne: c.name, envoyes: f.steps[0] || 0, relance1: f.steps[1] || 0, relance2: f.steps[2] || 0, enAttente: f.waiting, demosOuvertes: demos, reponses: f.replied, refus: f.lost, oppositions: f.optout, rebonds: f.bounced, inscriptions: f.signups, abonnes: f.paying });
   }
   log(`Résultats des campagnes : ${JSON.stringify(out)}`);
+  // Comptes comptés comme « inscriptions réelles » : vérification qu'aucun test ou contrôle n'y figure
+  log(`Inscriptions comptées comme réelles : ${JSON.stringify(db.all("SELECT id, name, status, COALESCE(source,'') source, COALESCE(internal,0) internal, prospect_id, datetime(created_at/1000,'unixepoch') cree FROM tenants t WHERE t.example=0 AND COALESCE(t.internal,0)=0 AND t.status!='demo' AND COALESCE(t.source,'')!='autotest' AND COALESCE(t.source,'') NOT LIKE 'utm:controle%'"))}`);
   return out;
 }
 
