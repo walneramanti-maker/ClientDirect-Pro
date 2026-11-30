@@ -890,7 +890,6 @@ export function regroupSmallDraft(db, log = console.log) {
   const c = db.one("SELECT c.id, c.name, (SELECT COUNT(*) FROM campaign_items i WHERE i.campaign_id=c.id AND i.status='ready') n FROM campaigns c WHERE c.status='draft' AND c.channel='email' AND c.name LIKE 'Campagne n° %' ORDER BY c.id DESC LIMIT 1");
   if (!c || c.n >= 30) return null;
   db.run("UPDATE campaigns SET status='canceled' WHERE id=?", c.id);
-  db.run("DELETE FROM meta WHERE k='job.drafts'"); // préparation relancée au prochain passage
   log(`${c.name} (${c.n} entreprises, jamais présentée) annulée : elle sera refaite en grand avec les règles du 30/11`);
   return c.id;
 }
