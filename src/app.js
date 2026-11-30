@@ -1,4 +1,5 @@
 // Routeur HTTP de ClientDirect Pro. Aucune dépendance externe.
+import { launchState } from './launch.js';
 import { potentialOf } from './potential.js';
 import { backupHealth } from './backup.js';
 import { readiness } from './readiness.js';
@@ -195,7 +196,7 @@ Entreprise guyanaise (Pop Chity High-Tech, entreprise individuelle, SIRET 944 60
 - Essentiel : 79 € par mois, mise en service 199 € : site, demandes de devis, WhatsApp.
 - Pro : 149 € par mois, mise en service 399 € : en plus, prise de rendez-vous en ligne, rappels automatiques, tableau de bord, nom de domaine.
 - Premium : 249 € par mois, mise en service 599 € : en plus, assistant intelligent (bientôt disponible).
-
+${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 premiers clients abonnés (encore ${launchState().places} place(s)).\n` : ''}
 ## Pages utiles
 - [Accueil et formules](${b}/): présentation, fonctionnement, tarifs
 - [Exemples à tester](${b}/exemples): sites d'exemple (garage, coiffeur, restaurant, institut de beauté, location, artisan, sécurité)
