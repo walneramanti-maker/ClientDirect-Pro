@@ -184,6 +184,27 @@ export function createApp(db) {
   on('GET', '/indexnow-:k', (c) => { const k = indexNowKey(db); if (c.params.k !== `${k}.txt`) throw HttpError(404, 'Page introuvable'); send(c.res, 200, k, { 'Content-Type': 'text/plain; charset=utf-8' }); });
   on('GET', '/favicon.svg', (c) => { if (!serveStatic(c.res, 'favicon.svg', c.req)) throw HttpError(404, 'Page introuvable'); });
   on('GET', '/favicon.ico', (c) => send(c.res, 301, '', { Location: '/favicon.svg', 'Cache-Control': 'public, max-age=86400' }));
+  // Présentation pour les assistants IA (ChatGPT, Claude, Perplexity…) : principale source de visiteurs extérieurs au 30/11/2026
+  on('GET', '/llms.txt', (c) => { const b = config.baseUrl; send(c.res, 200, `# ClientDirect Pro
+
+> Création de sites internet pour artisans, commerçants et indépendants de France métropolitaine et d'Outre-mer (Guyane, Guadeloupe, Martinique, La Réunion, Mayotte). Le site est créé en quelques minutes avec prise de rendez-vous en ligne, demandes de devis, bouton WhatsApp et rappels automatiques ; chaque demande arrive sur le téléphone du professionnel. Essai gratuit de 14 jours, sans carte bancaire.
+
+Entreprise guyanaise (Pop Chity High-Tech, entreprise individuelle, SIRET 944 602 226 00010). Contact : contact@clientdirectpro.fr, +594 694 09 91 68.
+
+## Formules (prix HT, engagement de 12 mois, frais de mise en service affichés avant tout paiement)
+- Essentiel : 79 € par mois, mise en service 199 € : site, demandes de devis, WhatsApp.
+- Pro : 149 € par mois, mise en service 399 € : en plus, prise de rendez-vous en ligne, rappels automatiques, tableau de bord, nom de domaine.
+- Premium : 249 € par mois, mise en service 599 € : en plus, assistant intelligent (bientôt disponible).
+
+## Pages utiles
+- [Accueil et formules](${b}/): présentation, fonctionnement, tarifs
+- [Exemples à tester](${b}/exemples): sites d'exemple (garage, coiffeur, restaurant, institut de beauté, location, artisan, sécurité)
+- [Créer mon site](${b}/inscription): inscription à l'essai gratuit de 14 jours
+- [Métiers](${b}/metiers/garage): pages par métier
+- [Guyane](${b}/territoires/guyane): offre adaptée à la Guyane (indicatif +594, heure de Cayenne)
+- [Guides](${b}/guides/prix-site-internet-artisan-commercant): prix d'un site pour artisan ou commerçant
+- [Partenaires](${b}/partenaires): programme de recommandation (20 % pendant 12 mois)
+`, { 'Content-Type': 'text/plain; charset=utf-8' }); });
   on('GET', '/robots.txt', (c) => send(c.res, 200, robots(`${config.baseUrl}/sitemap.xml`, { allow: config.isProd }), { 'Content-Type': 'text/plain; charset=utf-8' }));
   on('GET', '/sitemap.xml', (c) => {
     // Seules les adresses du même domaine sont acceptées par Google dans un sitemap ; les domaines propres ont le leur.
