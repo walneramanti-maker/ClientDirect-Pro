@@ -34,7 +34,7 @@ test('inscription : nouvelle activité → site adapté, tarifs masqués tant qu
   assert.equal(r.status, 303); assert.equal(t.activity, 'plombier'); assert.equal(t.prices_confirmed, 0);
   const site = await app.client().get(`/s/${t.slug}`);
   assert.match(site.text, /Plombier/); assert.match(site.text, /Dépannage plomberie/); assert.match(site.text, /Tarif sur demande/);
-  const pro = await c.get('/pro'); assert.match(pro.text, /Vérifier mes prestations/);
+  const pro = await c.get('/pro'); assert.match(pro.text, /Vérifier vos prestations et vos prix/, 'étape de démarrage guidé : prix à vérifier');
 });
 
 test('inscription : « Autre activité » exige une précision, puis génère le site avec le libellé saisi', async () => {

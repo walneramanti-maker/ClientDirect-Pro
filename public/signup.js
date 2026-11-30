@@ -53,3 +53,17 @@
     try { if (navigator.sendBeacon) navigator.sendBeacon('/f/commence'); else fetch('/f/commence', { method: 'POST', keepalive: true, credentials: 'same-origin' }); } catch (e) { /* sans importance */ }
   }, { passive: true });
 })();
+// Vérifications avant l'envoi (mot de passe, conditions) : le message apparaît sous le champ et rien n'est effacé
+(function () {
+  var fr = (document.documentElement.lang || 'fr').indexOf('en') !== 0;
+  var form = document.getElementById('signup'); var pw = document.getElementById('password'); var hint = document.getElementById('pw-hint');
+  if (!form || !pw || !hint) return;
+  var check = function () { var v = pw.value; if (!v) return ''; if (v.length < 10) return fr ? 'Encore ' + (10 - v.length) + ' caractère(s) au moins.' : (10 - v.length) + ' more character(s) at least.'; if (!/[A-Za-zÀ-ÿ]/.test(v) || !/\d/.test(v)) return fr ? 'Ajoutez au moins une lettre et un chiffre.' : 'Add at least one letter and one digit.'; return 'ok'; };
+  var show = function () { var r = check(); hint.textContent = r === 'ok' ? (fr ? '✓ Mot de passe valable' : '✓ Valid password') : r; hint.className = 'note ' + (r === 'ok' ? 'ok-hint' : r ? 'err-hint' : ''); return r; };
+  pw.addEventListener('input', show);
+  form.addEventListener('submit', function (e) {
+    var r = show(); var cgu = form.querySelector('input[name=cgu]');
+    if (r && r !== 'ok') { e.preventDefault(); pw.focus(); return; }
+    if (cgu && !cgu.checked) { e.preventDefault(); hint.textContent = ''; var lab = cgu.closest('label'); if (lab) { lab.classList.add('need'); lab.scrollIntoView({ block: 'center' }); } cgu.focus(); }
+  });
+})();

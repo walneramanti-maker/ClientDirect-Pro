@@ -605,3 +605,6 @@ ul.plain{list-style:none;padding:0;margin:0;display:grid;gap:8px}ul.plain li{dis
 .poster h2{font-size:2rem;margin:26px 0 14px}.poster-qr svg{width:min(420px,80vw);height:auto}.poster-how{font-size:1.15rem;margin:10px 0 4px}.poster-url{font-weight:800;font-size:1.4rem;word-break:break-all}
 .poster-list{list-style:none;padding:0;display:flex;justify-content:center;gap:22px;flex-wrap:wrap;font-weight:700;font-size:1.1rem}.poster-list li{display:flex;align-items:center;gap:6px}
 @media print{.noprint,.env-bar{display:none!important}.poster-page{background:#fff}.poster{box-shadow:none;margin:0;max-width:none;border-radius:0}@page{size:A4;margin:12mm}}
+.ok-hint{color:#0b7a3e;font-weight:600}.err-hint{color:#b42318;font-weight:600}label.ck.need{outline:2px solid #b42318;border-radius:8px;padding:6px}
+.row.top{align-items:flex-start;gap:12px}.see-site{margin-left:auto;flex:none}.see-site .ico{width:18px;height:18px}
+@media (max-width:699px){.see-site{padding:8px 12px;min-height:38px}}
