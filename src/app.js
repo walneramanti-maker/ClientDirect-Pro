@@ -563,8 +563,8 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     // Abonnement déjà en cours (y compris impayé) : on passe par l'espace client Stripe, jamais un second abonnement
     if (c.tenant.stripe_sub && ['active', 'past_due'].includes(c.tenant.status)) { if (c.tenant.stripe_customer) return redirect(c.res, await createPortal(c.tenant)); throw HttpError(409, 'Un abonnement est déjà en cours. Contactez-nous pour le modifier.'); }
     if (!PLANS[c.form.plan]) throw HttpError(400, 'Formule inconnue.');
-    const { setupWaived } = await import('./launch.js');
-    const offert = setupWaived(db, c.tenant.id); // offre de lancement : mise en service offerte aux 10 premiers clients
+    const { claimLaunchPlace } = await import('./launch.js');
+    const offert = claimLaunchPlace(db, c.tenant.id); // offre de lancement : mise en service offerte aux 10 premiers clients
     const setupPaid = offert || !!db.one("SELECT 1 FROM invoices WHERE tenant_id=? AND status='paid' AND amount_cents>0", c.tenant.id);
     if (offert) audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'offre.lancement', detail: `mise en service offerte (formule ${c.form.plan})`, ip: c.ip });
     let url; try { url = await createCheckout(c.tenant, c.user.email, c.form.plan, { setupPaid, setupOffert: offert }); }

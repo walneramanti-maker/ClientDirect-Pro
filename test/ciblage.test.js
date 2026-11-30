@@ -77,3 +77,22 @@ test('offre de lancement : mise en service offerte jusqu’au 10e client payant 
   const t = Number(db.run("INSERT INTO tenants(slug,name,tpl,metier,status,created_at) VALUES('lancement-11','Client 11','garage','Garage','trial',?)", now).lastInsertRowid);
   assert.equal(L.setupWaived(db, t), false, '11e client : mise en service facturée');
 });
+
+test('offre de lancement : paiements simultanés pour la dernière place, une seule mise en service offerte', async () => {
+  const L = await import('../src/launch.js');
+  const now = Date.now();
+  db.run("DELETE FROM invoices WHERE stripe_invoice LIKE 'in_lanc_%'"); db.run('DELETE FROM launch_claims');
+  const mk = (slug) => Number(db.run("INSERT INTO tenants(slug,name,tpl,metier,status,created_at) VALUES(?,?,?,?,?,?)", slug, slug, 'garage', 'Garage', 'trial', now).lastInsertRowid);
+  for (let i = 0; i < 9; i++) { const id = mk(`conc-p${i}`); db.run("INSERT INTO invoices(tenant_id,stripe_invoice,amount_cents,currency,status,paid_at,created_at) VALUES(?,?,?,?,?,?,?)", id, `in_conc_${i}`, 14900, 'eur', 'paid', now, now); }
+  assert.equal(L.refreshLaunch(db, now).places, 1);
+  const a = mk('conc-a'), b = mk('conc-b');
+  assert.equal(L.claimLaunchPlace(db, a, now), true, 'A réserve la dernière place');
+  assert.equal(L.claimLaunchPlace(db, b, now + 1000), false, 'B, au même moment : mise en service facturée');
+  assert.equal(L.claimLaunchPlace(db, a, now + 5000), true, 'A rouvre sa page de paiement : place conservée');
+  assert.equal(L.refreshLaunch(db, now).places, 0);
+  assert.equal(L.claimLaunchPlace(db, b, now + 25 * 36e5), true, 'réservation de A expirée sans paiement : la place revient à B');
+  L.confirmLaunchPlace(db, b, now + 25 * 36e5);
+  db.run("INSERT INTO invoices(tenant_id,stripe_invoice,amount_cents,currency,status,paid_at,created_at) VALUES(?,?,?,?,?,?,?)", b, 'in_conc_b', 14900, 'eur', 'paid', now, now);
+  assert.equal(L.claimLaunchPlace(db, a, now + 26 * 36e5), false, 'A revient après le 10e paiement : offre terminée');
+  assert.deepEqual(L.refreshLaunch(db, now + 26 * 36e5), { active: false, places: 0 });
+});

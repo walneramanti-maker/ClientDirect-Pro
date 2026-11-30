@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { refreshLaunch } from './launch.js';
+import { confirmLaunchPlace } from './launch.js';
 import { onInvoicePaid, onRefund } from './rewards.js';
 import { config, PLANS } from './config.js';
 import { net } from './net.js';
@@ -205,7 +205,14 @@ export function handleStripeEvent(db, ev) {
         db.run("UPDATE tenants SET status='active', past_due_since=NULL, current_period_end=COALESCE(?,current_period_end) WHERE id=?", end, t.id);
         emit(db, 'paiement_recu', { entreprise: t.name, montant_eur: Number(o.amount_paid || 0) / 100, facture: o.id }, t.id);
         onInvoicePaid(db, db.one('SELECT * FROM tenants WHERE id=?', t.id), o, now);
-        refreshLaunch(db); // places restantes de l'offre de lancement
+        if (Number(o.amount_paid || 0) > 0) {
+          const L = confirmLaunchPlace(db, t.id, now); // offre de lancement : place définitivement acquise
+          // Alerte immédiate au propriétaire (comptes de test et de contrôle exclus)
+          if (config.adminEmail && !t.example && !/^(autotest|utm:controle)/.test(t.source || '')) {
+            const first = db.one("SELECT COUNT(*) n FROM invoices WHERE tenant_id=? AND status='paid' AND amount_cents>0", t.id).n === 1;
+            enqueue(db, { channel: 'email', to: config.adminEmail, template: 'admin_payment_received', key: `paiement:${o.id}`, payload: { tenant: t.name, plan: PLANS[t.plan]?.name || t.plan, amount: money(Number(o.amount_paid) / 100, String(o.currency || 'eur').toUpperCase(), 'fr-FR'), first, offer: !!db.one('SELECT 1 FROM launch_claims WHERE tenant_id=?', t.id), places: L.places, invoice: o.hosted_invoice_url || o.id, adminUrl: `${config.baseUrl}/admin/clients` } });
+          }
+        }
         if (Number(o.amount_paid || 0) > 0) mailOwner(db, t, 'payment_receipt', { amount: money(Number(o.amount_paid) / 100, String(o.currency || 'eur').toUpperCase(), t.lang === 'en' ? 'en-US' : 'fr-FR'), invoiceUrl: o.hosted_invoice_url || '' }, `recu:${o.id}`); break;
       }
       case 'charge.refunded': {

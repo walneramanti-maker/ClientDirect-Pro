@@ -37,6 +37,19 @@ Restrictions toujours obligatoires :
 
 Les autorisations techniques correspondantes sont dans `.claude/settings.json` (actions courantes uniquement, rien qui crée un service payant).
 
+# Directive permanente (propriétaire, 30/11/2026) — cadre de fonctionnement
+
+1. **Autonomie** : exécuter tout de suite les actions gratuites autorisées ; corriger les causes profondes ; un test de non-régression par problème corrigé ; vérifier en production avant de déclarer terminé ; une validation en attente ne bloque jamais le reste ; décisions regroupées ; protections de sécurité respectées.
+2. **Objectif** : inscriptions réelles, abonnements payants, revenus récurrents. Le nombre d'entreprises recensées n'est pas un résultat. Suivi quotidien : contactées, réponses, démonstrations ouvertes par des humains, inscriptions, essais, abonnements.
+3. **Prospection** : 50 % métropole / 50 % Outre-mer, Guyane renforcée, secteurs variés ; identité, activité, site et coordonnées vérifiés ; mauvais ciblages écartés avant préparation ; campagnes préparées en continu ; **un seul dossier quotidien** des campagnes à valider avec les messages complets ; campagnes validées exécutées sans interruption ; 40 e-mails/jour, horaires locaux, oppositions et règles de prospection ; les partenaires ne prennent pas systématiquement la place des prospects (créneaux libres seulement au-delà d'un envoi sur trois).
+4. **Délivrabilité et conversion** : contrôle automatique de la délivrabilité, des rebonds, des liens de démonstration et du parcours d'inscription ; campagne sans résultat = analyse des causes et améliorations proposées ; parcours vérifié sur téléphone, tablette et ordinateur ; humains, robots et tests internes jamais confondus.
+5. **Offre validée** : essai 14 jours sans carte ; mise en service offerte aux 10 premiers clients payants (décompte fiable, y compris paiements simultanés) ; tarifs mensuels inchangés ; engagement 12 mois à la souscription. Cohérence vérifiée sur pages, démonstrations, messages, CGV et Stripe.
+6. **Marketing** : canaux gratuits (référencement, réseaux sociaux, partenariats, démonstrations, contenus métiers) ; publications Facebook, Instagram, TikTok préparées ; vidéos publicitaires (45-60 s et 15-20 s, verticales, sous-titrées, captures réelles, musique libre, offre de lancement, clientdirectpro.fr visible) présentées pour validation avant publication ; aucun crédit payant.
+7. **Tableau de bord** : recensées, qualifiées, contactées ; envois réussis et rebonds ; prospects par territoire ; partenaires contactés ; démonstrations réellement consultées ; inscriptions et essais réels ; abonnés ; revenus, dépenses, bénéfice net ; incidents et résolution. Définitions cohérentes et vérifiables.
+8. **Surveillance** : mécanismes automatiques du serveur ; correction automatique quand c'est gratuit, sûr et autorisé ; **alerte immédiate** au propriétaire pour une opportunité commerciale réelle, un paiement reçu, un incident critique ou une décision indispensable ; tout le reste dans le bilan quotidien.
+9. **Finances** : aucune dépense, aucun abonnement, aucun achat de crédits, aucune API payante, aucune modification des tarifs ou conditions, aucune nouvelle campagne sans validation des messages complets.
+10. **Comptes rendus** : présenter des résultats obtenus, des preuves et les seuls blocages qui exigent le propriétaire — jamais une simple liste d'intentions.
+
 # Mode exploitation (décision du propriétaire du 29/11/2026)
 
 - La phase de développement est terminée. Plus d'améliorations techniques non indispensables, de nouveaux tests répétitifs ni de modifications permanentes.

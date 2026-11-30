@@ -48,8 +48,10 @@ test('Stripe : abonnement confirmé, reçu par facture (une fois même si Stripe
   const tpl = db.all("SELECT template FROM outbox WHERE tenant_id=? AND template IN ('subscription_confirmed','payment_receipt','subscription_canceled') ORDER BY id", t.id).map((r) => r.template);
   assert.deepEqual(tpl, ['subscription_confirmed', 'payment_receipt', 'subscription_canceled'], 'un seul reçu pour deux événements de la même facture');
   await N.processOutbox(db);
-  const recu = calls.find((c) => /Paiement reçu/.test(c.subject)); assert.match(recu.subject, /548/); assert.match(recu.textContent, /invoice\.stripe\.com/);
-  const sub = calls.filter((c) => /abonnement|Paiement reçu/i.test(c.subject)); assert.equal(sub.length, 3);
+  const recu = calls.find((c) => /Paiement reçu/.test(c.subject) && !/^\[ClientDirect Pro\]/.test(c.subject)); assert.match(recu.subject, /548/); assert.match(recu.textContent, /invoice\.stripe\.com/);
+  // Alerte immédiate au propriétaire pour chaque paiement reçu (une seule fois même si Stripe renvoie l'événement)
+  const alerte = calls.filter((c) => /^\[ClientDirect Pro\] Paiement reçu/.test(c.subject)); assert.equal(alerte.length, 1, 'propriétaire prévenu une fois'); assert.match(alerte[0].textContent, /premier paiement, nouvel abonné/);
+  const sub = calls.filter((c) => /abonnement|Paiement reçu/i.test(c.subject) && !/^\[ClientDirect Pro\]/.test(c.subject)); assert.equal(sub.length, 3);
   assert.ok(sub.every((c) => c.to[0].email === 'paiement@exemple.fr'), 'au titulaire du compte');
 });
 
