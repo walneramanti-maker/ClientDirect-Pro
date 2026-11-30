@@ -118,7 +118,18 @@ export function processReplies(db, msgs, now = Date.now()) {
     let p = db.one(`SELECT * FROM prospects p WHERE email=? AND ${contacted}`, from);
     const dom = from.split('@')[1] || '';
     if (!p && dom && !GENERIC.test(dom)) p = db.one(`SELECT * FROM prospects p WHERE email LIKE ? AND ${contacted} ORDER BY last_contact_at DESC LIMIT 1`, `%@${dom}`);
-    if (!p) { r.inconnus++; continue; }
+    if (!p) {
+      // Réponse d'un partenaire contacté (expert-comptable, réseau d'aide à la création…) : opportunité signalée tout de suite
+      const po = db.one("SELECT * FROM partner_outreach WHERE status='sent' AND (LOWER(email)=? OR (? != '' AND LOWER(email) LIKE ?)) ORDER BY sent_at DESC LIMIT 1", from, GENERIC.test(dom) ? '' : dom, `%@${dom}`);
+      if (po) {
+        r.partenaires = (r.partenaires || 0) + 1;
+        const own0 = `${m.subject.replace(/^(re|tr|fwd?)\s*:\s*/gi, '')}\n${ownText(m.text)}`;
+        if (OPTOUT_RE.test(own0)) db.run("UPDATE partner_outreach SET error='opposition (réponse STOP)' WHERE id=?", po.id);
+        if (config.adminEmail) enqueue(db, { channel: 'email', to: config.adminEmail, template: 'admin_prospect_reply', key: `partenaire:${po.id}:${m.uid}`, payload: { lang: 'fr', prospect: `Partenaire : ${po.org}`, city: po.territoire, email: from, issue: OPTOUT_RE.test(own0) ? 'Le partenaire ne souhaite plus être contacté : aucun autre message ne lui sera envoyé.' : 'Réponse d’un partenaire : répondez-lui personnellement depuis contact@.', extract: own0.slice(0, 600), url: `${config.baseUrl}/admin` } });
+        continue;
+      }
+      r.inconnus++; continue;
+    }
     const own = `${m.subject.replace(/^(re|tr|fwd?)\s*:\s*/gi, '')}\n${ownText(m.text)}`;
     let outcome = 'reponse';
     if (OPTOUT_RE.test(own)) { applyOptout(db, p.id, 'réponse STOP par e-mail'); outcome = 'opposition'; r.oppositions++; }

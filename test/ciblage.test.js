@@ -49,3 +49,12 @@ test('message validé affirmant « aucun site » alors qu’un site a été trou
   assert.equal(sent, 0, JSON.stringify(r));
   assert.match(db.one('SELECT error FROM campaign_items WHERE campaign_id=?', id).error, /site trouvé après validation/);
 });
+
+test('réponse d’un partenaire contacté : alerte immédiate à l’administrateur', async () => {
+  const { processReplies } = await import('../src/imap.js');
+  db.run("INSERT INTO partner_outreach(org,territoire,postal,email,subject,message,status,sent_at,created_at) VALUES('Cabinet Test','Guyane','97300','contact@cabinet-test.fr','s','m','sent',1,1)");
+  const r = processReplies(db, [{ uid: 7, from: 'Expert <associe@cabinet-test.fr>', subject: 'Re: Partenariat', text: 'Bonjour, appelons-nous jeudi.' }]);
+  assert.equal(r.partenaires, 1);
+  const n = db.one("SELECT payload FROM outbox WHERE template='admin_prospect_reply' ORDER BY id DESC LIMIT 1");
+  assert.match(n.payload, /Partenaire : Cabinet Test/);
+});
