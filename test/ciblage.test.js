@@ -104,3 +104,21 @@ test('inscription avec l’adresse du propriétaire (ou une variante +…) : com
   const { t: t2 } = await signup(app, { business: 'Vrai Client', email: 'patron@garage-reel.fr' });
   assert.equal(db.one('SELECT internal FROM tenants WHERE id=?', t2.id).internal, 0);
 });
+
+test('envois : le territoire en retard (Outre-mer ou métropole) passe en premier, pour tendre vers 50/50', async () => {
+  const base = { siret: '', naf: '', tpl: 'garage', address: '', created_on: '2024-01-01' };
+  P.importProspects(db, [{ ...base, siren: '930000001', name: 'GARAGE METRO', city: 'LILLE', postal: '59000', dept: '59' }, { ...base, siren: '930000002', name: 'GARAGE CAYENNE', city: 'CAYENNE', postal: '97300', dept: '973' }]);
+  db.run("UPDATE prospects SET email='metro930@gmail.com', email_ok=1, site_flags='{}', status='new' WHERE siren='930000001'");
+  db.run("UPDATE prospects SET email='cayenne930@gmail.com', email_ok=1, site_flags='{}', status='new' WHERE siren='930000002'");
+  db.run("UPDATE campaigns SET status='canceled' WHERE status IN ('draft','approved')");
+  const id = C.createCampaign(db, { channel: 'email', depts: ['59', '973'], size: 5 });
+  db.run("UPDATE campaign_items SET status='skipped' WHERE campaign_id=? AND to_addr NOT IN ('metro930@gmail.com','cayenne930@gmail.com')", id);
+  db.run("UPDATE campaigns SET status='approved', approved_at=1 WHERE id=?", id);
+  db.run("DELETE FROM meta WHERE k='campaign_last_send'");
+  const to = []; const r = await C.sendNext(db, { now: Date.parse('2026-12-01T14:30:00Z'), send: async (o) => { to.push(o.to); } }); // mardi : 15 h 30 à Paris, 11 h 30 à Cayenne
+  assert.ok(r.sent, JSON.stringify(r));
+  const domSent = db.all("SELECT p.postal FROM campaign_sends s JOIN campaign_items i ON i.id=s.item_id JOIN prospects p ON p.id=i.prospect_id WHERE s.step=0").filter((x) => /^97/.test(x.postal)).length;
+  const total = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE step=0').n;
+  // Outre-mer pas en avance (égalité ou retard) : l'entreprise de Cayenne est servie en premier
+  assert.equal(to[0], 'cayenne930@gmail.com', `envoyé à ${to[0]} (Outre-mer ${domSent}/${total})`);
+});

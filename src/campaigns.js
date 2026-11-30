@@ -159,7 +159,11 @@ export async function sendNext(db, { now = Date.now(), send = sendMail } = {}) {
   // Relances qui ne sont plus d'actualité : arrêtées définitivement
   db.run(`UPDATE campaign_items SET next_at=NULL WHERE status='sent' AND next_at IS NOT NULL AND prospect_id IN (SELECT p.id FROM prospects p WHERE NOT (${FOLLOWUP_OK}))`);
   const due = db.all(`${base} AND i.status='sent' AND i.next_at IS NOT NULL AND i.next_at<=? AND ${FOLLOWUP_OK} ORDER BY i.next_at LIMIT 50`, now).map((x) => ({ ...x, follow: true }));
-  const fresh = db.all(`${base} AND i.status='ready' ORDER BY c.approved_at, i.id LIMIT 50`);
+  // Équilibre 50 % métropole / 50 % Outre-mer (directive du 30/11) : le groupe en retard sur l'ensemble des envois passe en premier
+  const dom = (postal) => /^97[1-6]/.test(String(postal || ''));
+  const sentBy = db.all("SELECT p.postal FROM campaign_sends s JOIN campaign_items i ON i.id=s.item_id JOIN prospects p ON p.id=i.prospect_id WHERE s.step=0");
+  const domSent = sentBy.filter((r) => dom(r.postal)).length; const favorDom = domSent * 2 <= sentBy.length; // à égalité, l'Outre-mer (Guyane prioritaire) passe d'abord
+  const fresh = db.all(`${base} AND i.status='ready' ORDER BY c.approved_at, i.id LIMIT 200`).sort((a, b) => (favorDom ? Number(dom(b.postal)) - Number(dom(a.postal)) : Number(dom(a.postal)) - Number(dom(b.postal))));
   for (const it of [...due, ...fresh]) {
     if (it.pstatus === 'optout' || isSuppressed(db, { siren: it.siren, email: it.to_addr })) { db.run(`UPDATE campaign_items SET ${it.follow ? 'next_at=NULL' : "status='skipped'"}, error='opposition' WHERE id=?`, it.id); continue; }
     if (!businessHours(it, now)) continue;
