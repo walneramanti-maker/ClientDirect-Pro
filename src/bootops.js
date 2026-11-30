@@ -550,6 +550,8 @@ export function campaignAudit(db, log = console.log) {
  */
 export async function approveCampaigns34AndPartners(db, { resolveMx = null, now = Date.now() } = {}, log = console.log) {
   if (db.one("SELECT 1 FROM meta WHERE k='campagnes34_partenaires_validees'")) return null;
+  // Base sans ces campagnes (installation neuve, tests) : rien à valider, aucun contrôle réseau au démarrage
+  if (!db.one("SELECT 1 FROM campaigns WHERE name IN ('Campagne n° 3','Campagne n° 4')")) return null;
   const { approveCampaign, mxCheck } = await import('./campaigns.js');
   const out = {};
   for (const [name, dt] of [['Campagne n° 3', 0], ['Campagne n° 4', 1000]]) {
