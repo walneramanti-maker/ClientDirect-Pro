@@ -104,7 +104,7 @@ test('tâches : rappels selon la formule, site en pause, renouvellement à 30 jo
   const rem = (t) => db.one("SELECT COUNT(*) n FROM outbox WHERE template='appt_reminder' AND tenant_id=? AND channel='email'", t.id).n;
   assert.equal(rem(ess), 0, 'pas de rappel en Essentiel'); assert.equal(rem(pro), 1, 'rappel en Pro, une seule fois');
   assert.equal(db.one("SELECT COUNT(*) n FROM outbox WHERE template='site_paused' AND tenant_id=?", ess.id).n, 1);
-  assert.equal(db.one("SELECT COUNT(*) n FROM outbox WHERE template='renewal_reminder' AND tenant_id=?", pro.id).n, 1);
+  assert.equal(db.one("SELECT COUNT(*) n FROM outbox WHERE template='renewal_reminder' AND tenant_id=?", pro.id).n, 0, 'sans engagement depuis le 30/11 : plus de rappel de fin d’engagement');
 });
 
 test('inscription : alerte à l’administrateur (pas pour les comptes de contrôle) ; aperçu des modèles sans envoi', async () => {

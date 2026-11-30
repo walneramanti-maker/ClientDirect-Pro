@@ -101,7 +101,7 @@ test('i18n : un sélecteur de langue FR/EN est présent sur toutes les pages pub
   const { c: pro } = await signup(app, { business: 'Garage Langue', email: 'langue@test.fr' });
   const dash = await pro.get('/pro'); assert.match(dash.text, /class="langs"/, 'espace pro');
 });
-test('i18n : la page d’accueil n’annonce plus « changez quand vous voulez » (engagement de 12 mois des CGV)', async () => {
+test('i18n : la page d’accueil annonce l’abonnement sans engagement (décision du 30/11)', async () => {
   const r = await app.client().get('/?lang=fr');
-  assert.doesNotMatch(r.text, /quand vous voulez/); assert.match(r.text, /Engagement de 12 mois/);
+  assert.match(r.text, /Sans engagement/); assert.doesNotMatch(r.text, /Engagement de 12 mois/);
 });

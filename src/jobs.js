@@ -62,12 +62,7 @@ export async function runJobs(db, now = Date.now()) {
   { const toPause = db.all("SELECT t.id, t.name, t.lang, t.current_period_end, u.email FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id WHERE t.status='past_due' AND COALESCE(t.past_due_since, t.current_period_end, 0) + ? < ?", config.graceDays * 864e5, now);
     r.paused = Number(db.run("UPDATE tenants SET status='paused' WHERE status='past_due' AND COALESCE(past_due_since, current_period_end, 0) + ? < ?", config.graceDays * 864e5, now).changes);
     for (const t of toPause) if (t.email) enqueue(db, { tenantId: t.id, channel: 'email', to: t.email, template: 'site_paused', key: `pause:${t.id}:${t.current_period_end || 0}`, payload: { lang: t.lang, tenant: t.name, billingUrl: `${config.baseUrl}/pro/abonnement` } }); }
-  // 3 bis. Fin de l'engagement de 12 mois (date anniversaire du premier paiement) : prévenir 30 jours avant, une fois par année
-  for (const t of db.all("SELECT t.id, t.name, t.lang, u.email, MIN(i.paid_at) first FROM tenants t JOIN invoices i ON i.tenant_id=t.id AND i.status='paid' JOIN users u ON u.id=t.owner_user_id WHERE t.status IN ('active','past_due') GROUP BY t.id")) {
-    const d0 = new Date(t.first); let y = 1, end;
-    do { end = Date.UTC(d0.getUTCFullYear() + y, d0.getUTCMonth(), d0.getUTCDate()); y++; } while (end < now);
-    if (end - now <= 30 * 864e5) enqueue(db, { tenantId: t.id, channel: 'email', to: t.email, template: 'renewal_reminder', key: `renouvellement:${t.id}:${new Date(end).toISOString().slice(0, 10)}`, payload: { lang: t.lang, tenant: t.name, renewal: new Date(end).toLocaleDateString(t.lang === 'en' ? 'en-US' : 'fr-FR', { timeZone: 'UTC' }), billingUrl: `${config.baseUrl}/pro/abonnement` } });
-  }
+  // 3 bis. (supprimé le 30/11/2026 : abonnement sans engagement, plus de rappel de fin d'engagement)
   // 4. Tickets répondus sans retour depuis 7 jours : fermés
   r.closed = Number(db.run("UPDATE tickets SET status='closed' WHERE status='answered' AND updated_at < ?", now - 7 * 864e5).changes);
   // 5. Envois en attente

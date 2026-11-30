@@ -18,7 +18,7 @@ export const GUIDES = {
 <li><b>Les commissions</b> : certaines plateformes prennent un pourcentage sur chaque réservation ; un site à votre nom n’en prend aucune.</li>
 <li><b>La transparence</b> : frais de mise en service, durée d’engagement, coût total sur un an.</li></ul>
 <h2>Nos tarifs, en toute transparence</h2>
-<p>Essentiel dès 79 € HT par mois, Pro à 149 € HT, Premium à 249 € HT, plus des frais de mise en service payés une seule fois, avec un engagement de 12 mois si vous continuez après l’essai. Avant tout, vous essayez <b>gratuitement pendant 14 jours, sans carte bancaire</b> : si le site ne vous convient pas, vous n’avez rien à faire.</p>`
+<p>Essentiel dès 79 € HT par mois, Pro à 149 € HT, Premium à 249 € HT, plus des frais de mise en service payés une seule fois, sans engagement : vous arrêtez quand vous voulez. Avant tout, vous essayez <b>gratuitement pendant 14 jours, sans carte bancaire</b> : si le site ne vous convient pas, vous n’avez rien à faire.</p>`
   },
   'prise-de-rendez-vous-en-ligne-artisan': {
     titre: 'Prise de rendez-vous en ligne : ne plus perdre de clients quand vous êtes occupé',
@@ -133,7 +133,7 @@ export const GUIDES = {
 <h2>Les réglages propres à la Guyane</h2>
 <p>Un site pensé pour la Guyane affiche l’indicatif +594, l’heure de Guyane et les communes que vous desservez. Vos clients vous joignent en un geste sur WhatsApp, le moyen de contact le plus utilisé localement.</p>
 <h2>Exemple de prix transparent</h2>
-<p>Avec ClientDirect Pro, une entreprise guyanaise, les formules commencent à 79 € HT par mois, avec des frais de mise en service payés une fois et un engagement de 12 mois. Avant tout paiement, l’essai est <b>gratuit pendant 14 jours, sans carte bancaire</b> : vous voyez votre site en ligne avant de décider.</p>`
+<p>Avec ClientDirect Pro, une entreprise guyanaise, les formules commencent à 79 € HT par mois, avec des frais de mise en service payés une fois, sans engagement. Avant tout paiement, l’essai est <b>gratuit pendant 14 jours, sans carte bancaire</b> : vous voyez votre site en ligne avant de décider.</p>`
   },
   'site-internet-whatsapp-commercant': {
     titre: 'WhatsApp et site internet : recevoir les demandes de vos clients sans les manquer',

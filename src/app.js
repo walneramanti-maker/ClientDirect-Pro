@@ -192,7 +192,7 @@ export function createApp(db) {
 
 Entreprise guyanaise (Pop Chity High-Tech, entreprise individuelle, SIRET 944 602 226 00010). Contact : contact@clientdirectpro.fr, +594 694 09 91 68.
 
-## Formules (prix HT, engagement de 12 mois, frais de mise en service affichés avant tout paiement)
+## Formules (prix HT, sans engagement, résiliables à tout moment ; frais de mise en service affichés avant tout paiement)
 - Essentiel : 79 € par mois, mise en service 199 € : site, demandes de devis, WhatsApp.
 - Pro : 149 € par mois, mise en service 399 € : en plus, prise de rendez-vous en ligne, rappels automatiques, tableau de bord, nom de domaine.
 - Premium : 249 € par mois, mise en service 599 € : en plus, assistant intelligent (bientôt disponible).
@@ -561,8 +561,8 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     requirePro(c); checkCsrf(c);
     if (!billingConfigured()) throw HttpError(503, 'Le paiement en ligne n’est pas encore activé.');
     if (!billingOpen(c.tenant.country)) throw HttpError(403, 'Les abonnements payants ne sont pas encore ouverts dans votre pays.');
-    // Acceptation expresse des CGV (engagement de 12 mois) avant le paiement, gardée comme preuve
-    if (c.form.cgv !== 'on') throw HttpError(400, 'Cochez l’acceptation des CGV (engagement de 12 mois) pour continuer.');
+    // Acceptation expresse des CGV avant le paiement, gardée comme preuve
+    if (c.form.cgv !== 'on') throw HttpError(400, 'Cochez l’acceptation des CGV pour continuer.');
     // Abonnement déjà en cours (y compris impayé) : on passe par l'espace client Stripe, jamais un second abonnement
     if (c.tenant.stripe_sub && ['active', 'past_due'].includes(c.tenant.status)) { if (c.tenant.stripe_customer) return redirect(c.res, await createPortal(c.tenant)); throw HttpError(409, 'Un abonnement est déjà en cours. Contactez-nous pour le modifier.'); }
     if (!PLANS[c.form.plan]) throw HttpError(400, 'Formule inconnue.');
@@ -572,7 +572,7 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     if (offert) audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'offre.lancement', detail: `mise en service offerte (formule ${c.form.plan})`, ip: c.ip });
     let url; try { url = await createCheckout(c.tenant, c.user.email, c.form.plan, { setupPaid, setupOffert: offert }); }
     catch (e) { if (e.unpriced) { recordIncident(db, { kind: 'billing', severity: 'warning', message: `Pas de tarif Stripe en ${c.tenant.currency} pour ${c.tenant.name}`, tenantId: c.tenant.id }); throw HttpError(503, 'Le paiement en ligne n’est pas encore disponible dans votre devise. Écrivez-nous : nous activons votre abonnement sous 24 h.'); } throw e; }
-    audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'cgv.acceptees', detail: `CGV du 25 novembre 2026, formule ${c.form.plan}, engagement 12 mois`, ip: c.ip });
+    audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'cgv.acceptees', detail: `CGV du 30 novembre 2026 (sans engagement), formule ${c.form.plan}`, ip: c.ip });
     audit(db, { userId: c.user.id, tenantId: c.tenant.id, action: 'checkout', detail: c.form.plan, ip: c.ip });
     redirect(c.res, url);
   });

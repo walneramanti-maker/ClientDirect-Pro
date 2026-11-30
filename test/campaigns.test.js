@@ -38,7 +38,7 @@ test('campagne : sélection par critères, message conforme, validation groupée
   assert.equal(r.status, 303); const id = Number(r.location.split('/').pop());
   const cmp = db.one('SELECT * FROM campaigns WHERE id=?', id); assert.equal(cmp.size, 30, 'seules les entreprises avec e-mail');
   const det = await admin.get(`/admin/campagnes/${id}`);
-  assert.match(det.text, /Valider les 30 messages/); assert.match(det.text, /à partir de 79 € HT par mois/); assert.match(det.text, /frais de mise en service et l.{1,6}engagement sont indiqués clairement avant tout paiement/); assert.match(det.text, /14 jours gratuitement, sans carte bancaire/);
+  assert.match(det.text, /Valider les 30 messages/); assert.match(det.text, /à partir de 79 € HT par mois/); assert.match(det.text, /sans engagement ; les frais de mise en service sont indiqués clairement avant tout paiement/); assert.match(det.text, /14 jours gratuitement, sans carte bancaire/);
   assert.match(det.text, /visible uniquement avec ce lien/); assert.doesNotMatch(det.text, /visible seulement par vous/);
   assert.match(det.text, /SIRET/);
   // une opposition arrive entre la préparation et la validation

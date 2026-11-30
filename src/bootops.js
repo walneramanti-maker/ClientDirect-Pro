@@ -939,3 +939,26 @@ export async function approveCampaign8(db, { resolveMx = null, now = Date.now() 
   log(`Campagne n° 8 validée (destinataires vérifiés) : ${JSON.stringify(r)}`);
   return r;
 }
+
+/**
+ * Décision du propriétaire du 30/11 : abonnement sans engagement. Les e-mails validés mais pas encore envoyés sont mis en
+ * cohérence (seule la mention de l'engagement change ; le reste du texte validé est intact). Une seule fois.
+ */
+export function removeCommitmentFromPending(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='sans_engagement_messages'")) return null;
+  const subs = [
+    [', engagement de 12 mois.', ', sans engagement.'],
+    ["c'est à partir de 79 € HT par mois ; les frais de mise en service et l'engagement sont indiqués clairement avant tout paiement.", "c'est à partir de 79 € HT par mois, sans engagement ; les frais de mise en service sont indiqués clairement avant tout paiement."],
+    ['puis abonnement avec engagement de 12 mois ;', 'puis abonnement mensuel sans engagement, résiliable à tout moment ;'],
+  ];
+  let n = 0;
+  for (const it of db.all("SELECT id, message FROM campaign_items WHERE status='ready' AND (message LIKE '%engagement%')")) {
+    let m = it.message; for (const [a, b] of subs) m = m.split(a).join(b);
+    if (m !== it.message) { db.run('UPDATE campaign_items SET message=? WHERE id=?', m, it.id); n++; }
+  }
+  const reste = db.one("SELECT COUNT(*) n FROM campaign_items WHERE status='ready' AND message LIKE '%engagement de 12 mois%'").n;
+  db.run("INSERT INTO meta(k,v) VALUES('sans_engagement_messages',?)", String(Date.now()));
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('offre.sans_engagement',?,?)", `Abonnement sans engagement (décision du propriétaire du 30/11/2026) : ${n} e-mail(s) en attente mis en cohérence`, Date.now());
+  log(`Sans engagement : ${n} e-mail(s) en attente mis en cohérence ; mentions « engagement de 12 mois » restantes : ${reste}`);
+  return n;
+}

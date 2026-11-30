@@ -1,5 +1,5 @@
 // Offre de lancement validée par le propriétaire le 30/11/2026 : frais de mise en service offerts aux 10 premiers clients
-// abonnés (toutes formules). Prix mensuel et engagement de 12 mois inchangés. L'offre s'arrête d'elle-même au 10e client.
+// abonnés (toutes formules). Prix mensuels inchangés ; abonnement sans engagement depuis le 30/11/2026. L'offre s'arrête d'elle-même au 10e client.
 // Décompte fiable même avec des paiements simultanés : une place est RÉSERVÉE au moment où la page de paiement est ouverte
 // (vérification et réservation dans une même transaction), puis confirmée au paiement. Une réservation non payée expire
 // après 24 h, comme la page de paiement Stripe.

@@ -24,14 +24,14 @@ export function cgvHtml() {
 <li><b>Premium</b> : ${plan('premium')}.</li>
 </ul>
 <p>Les prix sont indiqués hors taxes. La TVA ou les taxes applicables sont ajoutées selon le lieu d'établissement du client et du vendeur. Les frais de mise en service sont payés une seule fois, avec le premier mois d'abonnement.</p>
-<p><b>Offre de lancement</b> : les frais de mise en service sont offerts aux 10 premiers clients qui souscrivent un abonnement, toutes formules confondues, tant que des places restent disponibles. Le nombre de places restantes est affiché avant le paiement ; l'offre s'applique automatiquement au premier paiement. Le prix mensuel et l'engagement de 12 mois sont inchangés.</p>
+<p><b>Offre de lancement</b> : les frais de mise en service sont offerts aux 10 premiers clients qui souscrivent un abonnement, toutes formules confondues, tant que des places restent disponibles. Le nombre de places restantes est affiché avant le paiement ; l'offre s'applique automatiquement au premier paiement. Les prix mensuels sont inchangés ; l'abonnement reste sans engagement.</p>
 
 <h2>4. Essai gratuit et souscription</h2>
 <p>Le client peut essayer le service gratuitement pendant ${config.trialDays} jours, sans carte bancaire et sans engagement. Le contrat est conclu lorsque le client choisit une formule et effectue le premier paiement depuis son espace professionnel ; il reçoit alors une confirmation et une facture par e-mail.</p>
 
-<h2>5. Durée, engagement et résiliation</h2>
-<p>L'abonnement est souscrit pour une durée initiale de 12 mois à compter du premier paiement. À l'issue de cette période, il se poursuit de mois en mois et peut être résilié à tout moment, avec effet à la fin du mois en cours. La résiliation se fait depuis l'espace professionnel (« Demander la résiliation ») ou par écrit à l'adresse de contact ; sa date d'effet est confirmée par e-mail. Une résiliation demandée pendant la période initiale prend effet au terme de celle-ci ; les mensualités restant dues jusqu'à ce terme restent exigibles, sauf manquement grave du vendeur.</p>
-<p>Le passage à une formule supérieure est possible à tout moment ; le passage à une formule inférieure prend effet à la fin de la période d'engagement en cours.</p>
+<h2>5. Durée et résiliation (sans engagement)</h2>
+<p>L'abonnement est mensuel et <b>sans engagement de durée</b> : il se poursuit de mois en mois et peut être résilié à tout moment, avec effet à la fin du mois en cours. La résiliation se fait depuis l'espace professionnel (« Demander la résiliation ») ou par écrit à l'adresse de contact ; sa date d'effet est confirmée par e-mail. Aucune mensualité n'est due après la date d'effet ; le mois en cours n'est pas remboursé.</p>
+<p>Le passage à une formule supérieure est possible à tout moment ; le passage à une formule inférieure prend effet à la fin du mois en cours.</p>
 
 <h2>6. Paiement</h2>
 <p>Paiement mensuel d'avance par carte bancaire, via le prestataire Stripe. Le vendeur ne conserve aucune donnée de carte. Factures disponibles dans l'espace professionnel.</p>
@@ -60,7 +60,7 @@ export function cgvHtml() {
 <p>Avant la fin du contrat, le client peut télécharger ses données depuis son espace (rendez-vous, devis, clients). Le site est mis hors ligne à la date d'effet de la résiliation ; les données sont supprimées dans les délais indiqués dans la politique de confidentialité, sauf les factures conservées 10 ans (obligation légale).</p>
 
 <h2>14. Modification des conditions</h2>
-<p>Toute modification est annoncée par e-mail au moins 30 jours avant son entrée en vigueur. Une hausse de prix n'affecte pas la période d'engagement en cours.</p>
+<p>Toute modification est annoncée par e-mail au moins 30 jours avant son entrée en vigueur. Le client peut résilier sans frais avant l'entrée en vigueur d'une hausse de prix.</p>
 
 <h2>15. Droit applicable et litiges</h2>
 <p>Ces conditions sont soumises au droit français. En cas de désaccord, les parties recherchent d'abord une solution amiable. À défaut, le litige est porté devant les juridictions compétentes du ressort du siège du vendeur.</p>

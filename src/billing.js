@@ -97,14 +97,14 @@ export async function createCheckout(t, userEmail, plan, { setupPaid = false, se
     customer: t.stripe_customer || undefined, customer_email: t.stripe_customer ? undefined : userEmail,
     metadata: { tenant_id: t.id, plan }, subscription_data: { metadata: { tenant_id: t.id, plan } },
     billing_address_collection: 'required', allow_promotion_codes: 'true',
-    custom_text: { submit: { message: setupOffert ? (t.lang === 'en' ? 'Subscription with a 12-month commitment (see terms of sale). Launch offer: setup fee waived.' : 'Abonnement avec engagement de 12 mois (voir CGV). Offre de lancement : frais de mise en service offerts.') : (t.lang === 'en' ? 'Subscription with a 12-month commitment (see terms of sale). Setup fee charged once.' : 'Abonnement avec engagement de 12 mois (voir CGV). Frais de mise en service facturés une seule fois.') } },
+    custom_text: { submit: { message: setupOffert ? (t.lang === 'en' ? 'Monthly subscription, no commitment, cancel anytime (see terms of sale). Launch offer: setup fee waived.' : 'Abonnement mensuel sans engagement, résiliable à tout moment (voir CGV). Offre de lancement : frais de mise en service offerts.') : (t.lang === 'en' ? 'Monthly subscription, no commitment, cancel anytime (see terms of sale). Setup fee charged once.' : 'Abonnement mensuel sans engagement, résiliable à tout moment (voir CGV). Frais de mise en service facturés une seule fois.') } },
     success_url: `${config.baseUrl}/pro/abonnement?ok=1`, cancel_url: `${config.baseUrl}/pro/abonnement?annule=1`
   });
   return s.url;
 }
 /**
  * Configuration de l'espace client Stripe propre à ClientDirect Pro : carte, coordonnées et factures, SANS résiliation en un
- * clic (l'engagement de 12 mois des CGV doit être respecté ; la résiliation passe par requestCancellation). Créée une fois.
+ * clic (la résiliation passe par « Demander la résiliation » : effet à la fin du mois en cours, confirmé par e-mail). Créée une fois.
  */
 export async function portalConfig() {
   const known = meta('stripe_portal_config'); if (known) return known;
@@ -126,19 +126,16 @@ export async function createPortal(t) {
 /** Ajoute n mois à une date (même jour du mois, borné au dernier jour du mois). */
 export function addMonths(ms, n) { const d = new Date(ms); const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return d.getTime(); }
 /**
- * Résiliation conforme aux CGV (article 5) : pendant les 12 premiers mois, elle prend effet au terme de l'engagement ; ensuite,
- * à la fin de la période mensuelle en cours. La date d'effet est programmée chez Stripe (aucune rupture anticipée possible).
+ * Résiliation conforme aux CGV (article 5, sans engagement depuis le 30/11/2026) : effet à la fin de la période mensuelle en cours,
+ * programmé chez Stripe. Les abonnements souscrits avant le 30/11/2026 relèvent de leurs conditions d'origine (aucun à cette date).
  */
 export async function requestCancellation(t, now = Date.now()) {
   if (!t.stripe_sub) throw new Error('Aucun abonnement en cours');
   const sub = await stripe(`subscriptions/${t.stripe_sub}`, null, 'GET');
-  const start = (sub.start_date || sub.created) * 1000; const engagementEnd = addMonths(start, 12);
   const periodEnd = (sub.current_period_end || sub.items?.data?.[0]?.current_period_end || 0) * 1000;
-  const during = now < engagementEnd;
-  const effect = during ? engagementEnd : (periodEnd || addMonths(now, 1));
-  if (during) await stripe(`subscriptions/${t.stripe_sub}`, { cancel_at: Math.floor(effect / 1000), proration_behavior: 'none' });
-  else await stripe(`subscriptions/${t.stripe_sub}`, { cancel_at_period_end: 'true' });
-  return { effect, during, engagementEnd };
+  const effect = periodEnd || addMonths(now, 1);
+  await stripe(`subscriptions/${t.stripe_sub}`, { cancel_at_period_end: 'true' });
+  return { effect, during: false, engagementEnd: null };
 }
 
 /** Vérifie la signature Stripe-Signature (HMAC SHA-256, tolérance 5 min). */

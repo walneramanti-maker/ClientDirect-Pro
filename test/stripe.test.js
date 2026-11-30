@@ -82,11 +82,11 @@ test('Stripe : renouvellement, échec de paiement, remboursement et résiliation
   await hook({ id: 'evt_c5', type: 'invoice.payment_failed', data: { object: { id: 'in_x', customer: 'cus_autre', subscription_details: { metadata: { tenant_id: String(t.id) } } } } }); assert.equal(st(), 'active');
   await hook({ id: 'evt_c6', type: 'customer.subscription.deleted', data: { object: { id: 'sub_cycle', customer: 'cus_cycle', status: 'canceled', metadata: { tenant_id: String(t.id) } } } }); assert.equal(st(), 'canceled');
 });
-test('CGV : paiement refusé sans acceptation de l’engagement de 12 mois ; acceptation gardée comme preuve ; rappel sur la page Stripe', async () => {
+test('CGV : paiement refusé sans acceptation des CGV (sans engagement) ; acceptation gardée comme preuve ; rappel sur la page Stripe', async () => {
   const { c, t } = await signup(app, { business: 'Garage CGV', email: 'cgv@test.fr' });
   const page = await c.get('/pro/abonnement'); assert.match(page.text, /name="cgv" required/);
   const no = await c.post('/pro/abonnement/checkout', { csrf: c.csrf(page.text), plan: 'pro' }); assert.equal(no.status, 400);
   S.calls = []; const yes = await c.post('/pro/abonnement/checkout', { csrf: c.csrf(page.text), plan: 'pro', cgv: 'on' }); assert.equal(yes.status, 303);
-  assert.ok(app.db.one("SELECT 1 FROM audit WHERE tenant_id=? AND action='cgv.acceptees' AND detail LIKE '%12 mois%'", t.id));
-  assert.match(S.calls.find((x) => x.p === 'checkout/sessions').body['custom_text[submit][message]'], /engagement de 12 mois/);
+  assert.ok(app.db.one("SELECT 1 FROM audit WHERE tenant_id=? AND action='cgv.acceptees' AND detail LIKE '%sans engagement%'", t.id));
+  assert.match(S.calls.find((x) => x.p === 'checkout/sessions').body['custom_text[submit][message]'], /sans engagement, résiliable à tout moment/);
 });

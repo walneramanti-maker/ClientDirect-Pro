@@ -90,7 +90,7 @@ const planOf = (p) => { const t = tradeOf(p); const st = p.site_status; return (
 const eur = (v) => `${v} €`;
 export function planLine(p, withLink = true) {
   const pl = PLANS[planOf(p)];
-  return `Ensuite, seulement si vous le décidez : formule ${pl.name}, ${eur(pl.monthly)} HT/mois + ${eur(pl.setup)} HT de mise en service, engagement de 12 mois. Formules dès ${eur(PLANS.essentiel.monthly)} HT/mois${withLink ? ` : ${config.baseUrl}/#formules` : '.'}`;
+  return `Ensuite, seulement si vous le décidez : formule ${pl.name}, ${eur(pl.monthly)} HT/mois + ${eur(pl.setup)} HT de mise en service, sans engagement. Formules dès ${eur(PLANS.essentiel.monthly)} HT/mois${withLink ? ` : ${config.baseUrl}/#formules` : '.'}`;
 }
 export const trialUrl = (p, token) => `${config.baseUrl}/inscription?claim=${token}&formule=${planOf(p)}`;
 
@@ -128,7 +128,7 @@ export function sequenceEmail(p, { name, demoUrl, token, stopUrl, step = 0 }) {
     const nl = shortNeed(p); const L = config.legal;
     return {
       subject: T.subject(name),
-      text: `Bonjour,\n\n${T.need}${nl ? ` ${nl}` : ''}\n\nJ'ai préparé gratuitement un exemple de site pour ${name}, visible uniquement avec ce lien :\n${demoUrl}\n\n${Cl} pourraient y ${T.does[0]} et ${T.does[1]}${/[.…!?]$/.test(T.does[1]) ? '' : '.'} Chaque demande arrive directement sur votre téléphone.\n\nVous pouvez l'essayer ${days} jours gratuitement, sans carte bancaire : il s'active en 2 minutes depuis cette page. Si vous continuez ensuite, c'est à partir de ${PLANS.essentiel.monthly} € HT par mois ; les frais de mise en service et l'engagement sont indiqués clairement avant tout paiement.\n\nUne question ? Répondez simplement à ce message, ou appelez-moi.\n\n${L.owner}\nClientDirect Pro, entreprise guyanaise · ${L.phone || '+594 694 09 91 68'}\n\n${mentions(stopUrl)}`
+      text: `Bonjour,\n\n${T.need}${nl ? ` ${nl}` : ''}\n\nJ'ai préparé gratuitement un exemple de site pour ${name}, visible uniquement avec ce lien :\n${demoUrl}\n\n${Cl} pourraient y ${T.does[0]} et ${T.does[1]}${/[.…!?]$/.test(T.does[1]) ? '' : '.'} Chaque demande arrive directement sur votre téléphone.\n\nVous pouvez l'essayer ${days} jours gratuitement, sans carte bancaire : il s'active en 2 minutes depuis cette page. Si vous continuez ensuite, c'est à partir de ${PLANS.essentiel.monthly} € HT par mois, sans engagement ; les frais de mise en service sont indiqués clairement avant tout paiement.\n\nUne question ? Répondez simplement à ce message, ou appelez-moi.\n\n${L.owner}\nClientDirect Pro, entreprise guyanaise · ${L.phone || '+594 694 09 91 68'}\n\n${mentions(stopUrl)}`
     };
   }
   if (step === 1) {

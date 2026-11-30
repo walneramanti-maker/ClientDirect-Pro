@@ -155,7 +155,7 @@ export function prepareDemo(db, prospectId, { stable = false } = {}) {
 /** Message de prise de contact, prêt à copier (WhatsApp, e-mail, SMS). */
 /** Message de prise de contact B2B : identifie l'expéditeur, l'origine des données et donne un moyen simple de s'opposer. */
 import { sequenceEmail, sequenceSms } from './outreach.js';
-export const PLAN_LINE = 'Trois formules, prix hors taxes : Essentiel, 79 €/mois + 199 € de mise en service, pour votre site, vos demandes de devis et WhatsApp ; Pro, 149 €/mois + 399 € de mise en service, qui ajoute la prise de rendez-vous en ligne, les rappels automatiques et les statistiques ; Premium, 249 €/mois + 599 € de mise en service, qui ajoute un assistant qui répond à vos clients 24 h/24. Essai gratuit 14 jours sans carte bancaire, puis abonnement avec engagement de 12 mois ; la mise en service est payée une seule fois. L’exemple montre toutes les fonctions (Premium).';
+export const PLAN_LINE = 'Trois formules, prix hors taxes : Essentiel, 79 €/mois + 199 € de mise en service, pour votre site, vos demandes de devis et WhatsApp ; Pro, 149 €/mois + 399 € de mise en service, qui ajoute la prise de rendez-vous en ligne, les rappels automatiques et les statistiques ; Premium, 249 €/mois + 599 € de mise en service, qui ajoute un assistant qui répond à vos clients 24 h/24. Essai gratuit 14 jours sans carte bancaire, puis abonnement mensuel sans engagement, résiliable à tout moment ; la mise en service est payée une seule fois. L’exemple montre toutes les fonctions (Premium).';
 export function outreachMessage(p, demoUrl, stopUrl, { channel = 'email', step = 0 } = {}) {
   const name = displayName(p.name);
   if (channel === 'sms') return sequenceSms(p, { name, demoUrl, stopUrl });
