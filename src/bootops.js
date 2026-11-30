@@ -882,3 +882,15 @@ export function fixTestSignup(db, log = console.log) {
   log(`Compte de test du 27/11 classé interne : ${n}`);
   return n;
 }
+
+/** Directive du 30/11 (grande échelle) : un brouillon numéroté minuscule, jamais présenté, est annulé pour être refait en grand. Une seule fois. */
+export function regroupSmallDraft(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='regroupement_brouillon_30_11'")) return null;
+  db.run("INSERT INTO meta(k,v) VALUES('regroupement_brouillon_30_11',?)", String(Date.now()));
+  const c = db.one("SELECT c.id, c.name, (SELECT COUNT(*) FROM campaign_items i WHERE i.campaign_id=c.id AND i.status='ready') n FROM campaigns c WHERE c.status='draft' AND c.channel='email' AND c.name LIKE 'Campagne n° %' ORDER BY c.id DESC LIMIT 1");
+  if (!c || c.n >= 30) return null;
+  db.run("UPDATE campaigns SET status='canceled' WHERE id=?", c.id);
+  db.run("DELETE FROM meta WHERE k='job.drafts'"); // préparation relancée au prochain passage
+  log(`${c.name} (${c.n} entreprises, jamais présentée) annulée : elle sera refaite en grand avec les règles du 30/11`);
+  return c.id;
+}
