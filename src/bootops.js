@@ -698,3 +698,16 @@ export function freezeNextCampaign(db, log = console.log) {
   log(`Campagne ${c.id} figée sous le nom « ${name} » ; ${n} prospect(s) non pertinent(s) retiré(s)`);
   return c.id;
 }
+
+/** À chaque démarrage, les campagnes numérotées encore en brouillon sont retriées avec les règles en vigueur (réseaux, structures publiques, réservation déjà en ligne). */
+export function cleanDraftCampaigns(db, log = console.log) {
+  for (const c of db.all("SELECT id, name FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Campagne n° %'")) {
+    const out = [];
+    for (const it of db.all("SELECT i.id, p.name, p.email, p.site_flags FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='ready'", c.id)) {
+      let booking = false; try { booking = !!JSON.parse(it.site_flags || '{}').booking; } catch {}
+      const why = isFranchise(it) ? "réseau, groupe, plateforme, structure publique ou adresse non valable" : booking ? 'réservation déjà proposée sur son site' : null;
+      if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why.replace(/'/g, "''")} (retiré avant validation)' WHERE id=?`, it.id); out.push(`${it.name} (${why})`); }
+    }
+    if (out.length) log(`${c.name} : ${out.length} retrait(s) avant présentation : ${JSON.stringify(out)}`);
+  }
+}
