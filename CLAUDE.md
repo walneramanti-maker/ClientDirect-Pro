@@ -16,6 +16,27 @@
 - Transparence des prix : tarif mensuel HT, frais de mise en service et engagement de 12 mois visibles avant tout paiement.
 - Rapports : chiffres vérifiés uniquement (visiteurs humains, prospects contactés, réponses, inscriptions, essais, abonnés, chiffre d'affaires, dépenses, bénéfice net), en excluant robots et contrôles internes.
 
+# Délégation permanente (décision du propriétaire du 30/11/2026)
+
+Autorisé sans solliciter le propriétaire :
+- recherches de prospects et de partenaires ;
+- modifications techniques et corrections de bugs ;
+- tests et déploiements sur les services existants ;
+- consultation des journaux, de Gmail et de Stripe en lecture seule ;
+- référencement naturel et optimisation du site ;
+- préparation des campagnes commerciales ;
+- exécution des campagnes déjà validées ;
+- surveillance du fonctionnement de la plateforme.
+
+Restrictions toujours obligatoires :
+- aucune nouvelle dépense, aucun nouvel abonnement payant, aucune activation de fonctionnalité payante ;
+- aucune modification des tarifs ni des conditions commerciales ;
+- aucun nouveau message commercial sans validation préalable du propriétaire (messages complets, demandes regroupées) ;
+- jamais plus de 40 e-mails par jour ;
+- aucune suppression de données importantes.
+
+Les autorisations techniques correspondantes sont dans `.claude/settings.json` (actions courantes uniquement, rien qui crée un service payant).
+
 # Mode exploitation (décision du propriétaire du 29/11/2026)
 
 - La phase de développement est terminée. Plus d'améliorations techniques non indispensables, de nouveaux tests répétitifs ni de modifications permanentes.

@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git:*)",
+      "Bash(npm test:*)",
+      "Bash(npm run:*)",
+      "Bash(node:*)",
+      "Bash(python3:*)",
+      "Bash(curl:*)",
+      "Bash(grep:*)",
+      "Bash(sed:*)",
+      "Bash(cat:*)",
+      "Bash(ls:*)",
+      "mcp__Render__list_logs",
+      "mcp__Render__get_deploy",
+      "mcp__Render__list_deploys",
+      "mcp__Render__get_service",
+      "mcp__Render__list_services",
+      "mcp__Render__get_metrics",
+      "mcp__Render__list_events",
+      "mcp__Render__trigger_deploy",
+      "mcp__Firecrawl__firecrawl_scrape",
+      "mcp__Firecrawl__firecrawl_search",
+      "mcp__Gmail__search_threads",
+      "mcp__Gmail__get_thread",
+      "mcp__Gmail__get_message",
+      "mcp__Stripe__stripe_api_read",
+      "mcp__Stripe__stripe_api_search",
+      "mcp__Stripe__stripe_api_details"
+    ]
+  }
+}
