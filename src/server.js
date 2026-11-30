@@ -147,7 +147,7 @@ import('node:dns').then(async ({ promises: dns }) => {
   const txt = async (n) => (await dns.resolveTxt(n).catch(() => [])).map((x) => x.join(''));
   const spf = (await txt(dom)).find((x) => /^v=spf1/i.test(x)) || null; const dmarc = (await txt('_dmarc.' + dom)).find((x) => /^v=DMARC1/i.test(x)) || null;
   const mx = (await dns.resolveMx(dom).catch(() => [])).map((m) => m.exchange).join(', ');
-  const sels = ['default', 'mail', 'dkim', 'google', 'k1', 's1', 'selector1', 'selector2', 'hostingermail1', 'hostingermail2', 'hostingermail3', 'mailo', 'ovh', 'zoho', 'protonmail', 'brevo', 'mail1'];
+  const sels = ['ovhmo-selector-1', 'ovhmo-selector-2', 'default', 'mail', 'dkim', 'google', 'k1', 's1', 'selector1', 'selector2', 'hostingermail1', 'hostingermail2', 'hostingermail3', 'mailo', 'ovh', 'zoho', 'protonmail', 'brevo', 'mail1'];
   const dkim = []; for (const s of sels) if ((await txt(`${s}._domainkey.${dom}`)).some((x) => /p=/.test(x))) dkim.push(s);
   console.log(`Délivrabilité ${dom} : serveur d'envoi ${config.smtp?.host || '—'} · MX ${mx || 'AUCUN'} · SPF ${spf || 'ABSENT'} · DKIM ${dkim.join(', ') || 'non trouvé (sélecteurs courants)'} · DMARC ${dmarc || 'ABSENT'}`);
 }).catch((e) => console.error('Délivrabilité :', e.message));
