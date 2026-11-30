@@ -119,6 +119,7 @@ export function displayName(raw) {
     s = s.toLowerCase().replace(/(^|[\s'’\-&.(])([a-zà-ÿ])/g, (x, a, b) => a + b.toUpperCase()).replace(/(?<=\s)(De|Du|Des|La|Le|Les|Et|Aux?|En|Sur|Sous)(?=\s)/g, (x) => x.toLowerCase()).replace(/(?<=\s)([LD])['’]/g, (x) => x.toLowerCase());
     // Sigles : mots courts avec chiffre ou sans voyelle (« S2R », « PW », « IYB ») restent en capitales
     s = s.replace(/(['’])([A-Z])(?=\s|$)/g, (x, a, b) => a + b.toLowerCase()); // « Max's », pas « Max'S »
+    s = s.replace(/(^|\s)(Ii|Iii|Iv|Vi|Vii|Viii|Ix|Xi|Xii)(?=\s|$)/g, (x, a, w) => a + w.toUpperCase()); // chiffres romains : « II », pas « Ii »
     s = s.replace(/(^|\s)([A-Za-z0-9]{1,4})(?=\s|$)/g, (x, a, w) => (/\d/.test(w) && /[a-z]/i.test(w)) || (!/[aeiouyàâéèêëîïôûù]/i.test(w) && w.length >= 2) || /^(Iyb|Cb|Bnb)$/i.test(w) ? a + w.toUpperCase() : x);
   }
   return s;
