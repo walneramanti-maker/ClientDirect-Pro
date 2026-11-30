@@ -313,22 +313,29 @@ export function siteCandidates(p) {
   if (!words.length || words.join('').length < 4) return [];
   const slugs = [...new Set([words.join(''), words.join('-')])];
   const tlds = [...(TLD_DOM[p.dept] || []), 'fr', 'com'];
-  return slugs.flatMap((sl) => tlds.map((t) => `https://www.${sl}.${t}/`)).slice(0, 6);
+  // Variantes avec la ville (« pizzeriamadeleine-remire.fr », « garagedupontcayenne.com »), fréquentes chez les indépendants
+  const city = plain(p.city || '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !['le', 'la', 'les', 'de', 'du', 'des', 'sur', 'saint', 'sainte'].includes(w))[0] || '';
+  const withCity = city && city.length >= 4 ? [`${words.join('')}${city}`, `${words.join('-')}-${city}`] : [];
+  return [...slugs.flatMap((sl) => tlds.map((t) => `https://www.${sl}.${t}/`)).slice(0, 6), ...withCity.flatMap((sl) => ['fr', 'com'].map((t) => `https://www.${sl}.${t}/`))].slice(0, 10);
 }
 export function siteMatches(html, p) {
   const h = plain(html); const city = plain(p.city).replace(/[^a-z0-9]+/g, ' ').trim();
   return (!!p.postal && h.includes(p.postal)) || (city.length >= 4 && h.replace(/[^a-z0-9]+/g, ' ').includes(city));
 }
-export async function guessSitePass(db, { max = 60, now = Date.now(), fetchPage = fetchPublic } = {}) {
-  const r = { checked: 0, found: 0 };
+export async function guessSitePass(db, { max = 240, now = Date.now(), fetchPage = fetchPublic, parallel = 8 } = {}) {
+  const r = { checked: 0, found: 0, outremer: 0, trouvesOutremer: 0 };
   const rows = db.all(`SELECT id, name, city, postal, dept FROM prospects WHERE (website IS NULL OR website='') AND (email IS NULL OR email='') AND status='new'
     AND id NOT IN (SELECT CAST(substr(k, 12) AS INTEGER) FROM meta WHERE k LIKE 'guess_site_%') ORDER BY (dept IN ('971','972','973','974','976')) DESC, potential DESC LIMIT ?`, max);
-  for (const p of rows) {
-    r.checked++; db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `guess_site_${p.id}`, String(now));
+  // Plusieurs entreprises testées en parallèle (requêtes simples et gratuites ; 8 à la fois au plus)
+  const queue = rows.slice(); const dom = (p) => ['971', '972', '973', '974', '976'].includes(p.dept);
+  const worker = async () => { for (let p = queue.shift(); p; p = queue.shift()) await one(p); };
+  const one = async (p) => {
+    r.checked++; if (dom(p)) r.outremer++; db.run('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)', `guess_site_${p.id}`, String(now));
     for (const url of siteCandidates(p)) {
       const html = await fetchPage(url).catch(() => ''); if (!html) continue;
-      if (siteMatches(html, p) && !isPlatform(url)) { db.run("UPDATE prospects SET website=?, contact_source=COALESCE(contact_source,'site_retrouve') WHERE id=? AND (website IS NULL OR website='')", url, p.id); r.found++; break; }
+      if (siteMatches(html, p) && !isPlatform(url)) { db.run("UPDATE prospects SET website=?, contact_source=COALESCE(contact_source,'site_retrouve') WHERE id=? AND (website IS NULL OR website='')", url, p.id); if (dom(p)) r.trouvesOutremer++; r.found++; break; }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, parallel) }, worker));
   return r;
 }

@@ -633,3 +633,30 @@ export async function executionDimanche(db, { sendTestEmail, adminEmail }, log =
   log(`Exécution du 29/11 (soir) : ${JSON.stringify(out)}`);
   return out;
 }
+
+/** Brouillon automatique le plus récent figé sous le nom « Campagne n° 5 », trié comme la n° 4 (réseaux, groupes, plateformes, réservation déjà en ligne). Rien n'est validé. */
+export function freezeCampaign5(db, log = console.log) {
+  let c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 5' AND status!='canceled'");
+  if (!c) {
+    c = db.one("SELECT id FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Préparée automatiquement%' AND id>35 ORDER BY id DESC LIMIT 1");
+    if (!c) return null; db.run("UPDATE campaigns SET name='Campagne n° 5' WHERE id=?", c.id); log(`Campagne ${c.id} figée sous le nom « Campagne n° 5 » (numéro interne ${c.id} : chaque brouillon automatique, e-mail ou appels, reçoit un numéro de base de données)`);
+  }
+  let n = 0;
+  for (const it of db.all("SELECT i.id, p.name, p.email, p.site_flags FROM campaign_items i JOIN prospects p ON p.id=i.prospect_id WHERE i.campaign_id=? AND i.status='ready'", c.id)) {
+    let booking = false; try { booking = !!JSON.parse(it.site_flags || '{}').booking; } catch {}
+    const why = isFranchise(it) ? "adresse d''un réseau, d''un groupe ou d''une plateforme" : booking ? 'réservation déjà proposée sur son site' : null;
+    if (why) { db.run(`UPDATE campaign_items SET status='skipped', error='${why} (retiré avant validation)' WHERE id=?`, it.id); n++; }
+  }
+  if (n) log(`Campagne n° 5 : ${n} prospect(s) non pertinent(s) retiré(s)`);
+  return c.id;
+}
+/** Page de paiement Stripe réellement accessible : la dernière session ouverte est demandée depuis le serveur (aucun paiement). */
+export async function stripePageCheck(db, { stripe, fetch }, log = console.log) {
+  try {
+    const s = (await stripe('checkout/sessions', { limit: 5 }, 'GET')).data?.find((x) => x.status === 'open' && x.url);
+    if (!s) return log('Page de paiement Stripe : aucune session ouverte à contrôler');
+    const res = await fetch(s.url, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }, signal: AbortSignal.timeout(15000) });
+    const html = await res.text();
+    log(`Page de paiement Stripe (session ${s.id.slice(0, 14)}…, ${s.amount_total / 100} € ${String(s.currency).toUpperCase()}, statut ${s.status}) : HTTP ${res.status}, ${html.length} octets, ${/checkout|stripe/i.test(html) ? 'page Stripe Checkout servie' : 'contenu inattendu'}`);
+  } catch (e) { log('Page de paiement Stripe : ' + e.message); }
+}

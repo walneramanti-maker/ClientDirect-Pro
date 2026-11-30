@@ -17,7 +17,11 @@ test('messages aux partenaires : après les prospects, heures ouvrées locales, 
   db.run("INSERT INTO prospects(id,siren,name,created_at) VALUES(1,'1','P',0)");
   db.run("INSERT INTO campaign_items(campaign_id,prospect_id,status,to_addr,message) VALUES(1,1,'ready','p@p.fr','m')");
   const mardi10hGuyane = Date.parse('2026-12-01T13:00:00Z');
-  assert.equal((await sendPartnerNext(db, { now: mardi10hGuyane, send, resolveMx: mx })).skipped, 'campagnes de prospection en cours');
+  // Prospects en attente : un envoi sur trois pour les partenaires (le premier de la journée peut partir)
+  db.run("INSERT INTO campaign_sends(item_id,step,sent_at) VALUES(1,0,?),(1,0,?)", mardi10hGuyane - 1000, mardi10hGuyane - 2000);
+  const r0 = await sendPartnerNext(db, { now: mardi10hGuyane, send, resolveMx: mx }); assert.ok(r0.partenaire, 'part des partenaires respectée, pas de report indéfini');
+  assert.match((await sendPartnerNext(db, { now: mardi10hGuyane + 30e3, send, resolveMx: mx })).skipped, /part des partenaires/);
+  db.run("DELETE FROM campaign_sends"); db.run("DELETE FROM meta WHERE k='campaign_last_send'"); db.run("UPDATE partner_outreach SET status='ready', sent_at=NULL"); sent.length = 0;
   db.run("UPDATE campaign_items SET status='sent'");
   // Dimanche : rien
   assert.match((await sendPartnerNext(db, { now: Date.parse('2026-11-29T15:00:00Z'), send, resolveMx: mx })).skipped, /aucun/);

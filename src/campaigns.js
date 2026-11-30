@@ -245,7 +245,9 @@ export async function sendPartnerNext(db, { now = Date.now(), send = sendMail, r
   if (sentToday(db, now) >= config.campaignDailyMax) return { skipped: 'plafond quotidien' };
   const last = Number(db.one("SELECT v FROM meta WHERE k='campaign_last_send'")?.v || 0);
   if (now - last < config.campaignGapMin * 60e3) return { skipped: 'espacement' };
-  if (db.one("SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status='approved' AND c.channel='email' AND i.status='ready' LIMIT 1")) return { skipped: 'campagnes de prospection en cours' };
+  // Un envoi sur trois au plus pour les partenaires tant que des campagnes de prospection attendent : ni l'un ni l'autre n'est repoussé indéfiniment
+  const d0 = now - (now % 864e5); const pToday = db.one("SELECT COUNT(*) n FROM partner_outreach WHERE status='sent' AND sent_at>=?", d0).n;
+  if (db.one("SELECT 1 FROM campaign_items i JOIN campaigns c ON c.id=i.campaign_id WHERE c.status='approved' AND c.channel='email' AND i.status='ready' LIMIT 1") && (pToday + 1) * 3 > sentToday(db, now) + 1) return { skipped: 'part des partenaires atteinte pour le moment' };
   for (const it of db.all("SELECT * FROM partner_outreach WHERE status='ready' AND not_before<=? ORDER BY pertinence DESC, id LIMIT 60", now)) {
     if (isSuppressed(db, { email: it.email })) { db.run("UPDATE partner_outreach SET status='skipped', error='opposition' WHERE id=?", it.id); continue; }
     if (!businessHours({ postal: it.postal }, now)) continue;
