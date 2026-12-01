@@ -141,7 +141,7 @@ test('envois : le territoire en retard (Outre-mer ou métropole) passe en premie
   assert.equal(to[0], 'cayenne930@gmail.com', `envoyé à ${to[0]} (Outre-mer ${domSent}/${total})`);
 });
 
-test('plafond d’envoi progressif : +10 par jour si la délivrabilité est bonne, retour à 40 si les rebonds dépassent 5 %', () => {
+test('plafond d’envoi progressif : +20 par jour si la délivrabilité est bonne, mode prudent (30 par jour) si les rebonds dépassent 5 %', () => {
   db.run("DELETE FROM meta WHERE k='campaign_cap'"); db.run('DELETE FROM campaign_sends');
   const day = (d) => Date.parse(`2026-12-${String(d).padStart(2, '0')}T12:00:00Z`);
   assert.equal(C.dailyCap(db, day(2)), 60, 'départ à 60');
@@ -150,7 +150,16 @@ test('plafond d’envoi progressif : +10 par jour si la délivrabilité est bonn
   assert.equal(C.dailyCap(db, day(3)), 80, 'plafond utilisé, aucun rebond : 80');
   assert.equal(C.dailyCap(db, day(3) + 3600e3), 80, 'calculé une fois par jour');
   for (let i = 0; i < 10; i++) db.run("UPDATE prospects SET bounced_at=? WHERE id=(SELECT id FROM prospects WHERE bounced_at IS NULL LIMIT 1)", day(3));
-  assert.equal(C.dailyCap(db, day(4)), 60, 'rebonds > 5 % sur au moins 50 envois : retour au plafond de départ');
+  assert.equal(C.dailyCap(db, day(4)), 30, 'rebonds > 5 % sur au moins 50 envois : mode prudent, moitié du plafond de départ');
+  assert.equal(C.deliverability(db, day(4)).bad, true);
+  assert.ok(C.ISP_MAIL.test('garage@orange.fr') && !C.ISP_MAIL.test('garage@gmail.com'), 'boîtes de fournisseurs d’accès reportées en mode prudent');
+  db.run('UPDATE prospects SET bounced_at=NULL');
+  assert.equal(C.dailyCap(db, day(5)), 60, 'délivrabilité revenue sous les seuils : retour au plafond de départ');
+  db.run('DELETE FROM campaign_sends');
+  for (let i = 0; i < 60; i++) db.run('INSERT INTO campaign_sends(item_id,step,sent_at) VALUES(?,0,?)', item, day(5) + i * 60e3);
+  assert.equal(C.dailyCap(db, day(5) + 7200e3), 60);
+  for (let i = 0; i < 5; i++) db.run("UPDATE prospects SET bounced_at=? WHERE id=(SELECT id FROM prospects WHERE bounced_at IS NULL LIMIT 1)", day(5) + 7200e3);
+  assert.equal(C.dailyCap(db, day(5) + 3 * 3600e3), 30, 'rebonds en cours de journée : mode prudent appliqué tout de suite, sans attendre minuit');
   assert.ok(C.gapMinutes(60) === 8 && C.gapMinutes(150) === 6, 'espacement adapté au plafond');
 });
 
@@ -173,4 +182,39 @@ test('adresses : fictives ou sur un autre domaine que le site écartées ; retra
   const to = db.all('SELECT to_addr FROM campaign_items WHERE campaign_id=?', id).map((x) => x.to_addr);
   assert.ok(!to.includes('retire1@gmail.com'), 'retrait décidé (administrateur, vérification) : définitif');
   assert.ok(to.includes('retire2@gmail.com'), 'retrait dû à l’ancienne règle « site récent » : reproposé');
+});
+
+test('erreur d’envoi passagère (délai SMTP dépassé) : le message validé reste à envoyer ; refus 5xx : adresse retirée', async () => {
+  db.run("UPDATE campaigns SET status='canceled' WHERE status IN ('draft','approved')"); db.run('DELETE FROM campaign_sends'); db.run("DELETE FROM meta WHERE k IN ('campaign_cap','campaign_last_send')"); db.run('UPDATE prospects SET bounced_at=NULL');
+  const base = { siret: '', naf: '', tpl: 'garage', city: 'LYON', postal: '69001', address: '', created_on: '2024-01-01', dept: '69' };
+  P.importProspects(db, [{ ...base, siren: '950000001', name: 'GARAGE RETENTE' }]);
+  db.run("UPDATE prospects SET email='garageretente@gmail.com', email_ok=1, site_status='aucun_probable', site_flags='{}', status='new' WHERE siren='950000001'");
+  const id = C.createCampaign(db, { channel: 'email', depts: ['69'], size: 5 });
+  db.run("UPDATE campaigns SET status='approved', approved_at=1 WHERE id=?", id);
+  const now = Date.parse('2026-12-02T09:30:00Z');
+  const r1 = await C.sendNext(db, { now, send: async () => { throw new Error('Délai SMTP dépassé'); } });
+  assert.equal(r1.retry, true);
+  assert.equal(db.one('SELECT status FROM campaign_items WHERE campaign_id=?', id).status, 'ready', 'toujours à envoyer');
+  db.run("DELETE FROM meta WHERE k='campaign_last_send'");
+  await C.sendNext(db, { now: now + 600e3, send: async () => { throw new Error('SMTP 550 : mailbox unavailable'); } });
+  assert.equal(db.one('SELECT status FROM campaign_items WHERE campaign_id=?', id).status, 'skipped', 'refus définitif : retiré');
+  assert.ok(db.one("SELECT bounced_at FROM prospects WHERE siren='950000001'").bounced_at, 'compté comme rebond');
+});
+
+test('remise en ordre du 01/12 : réponses automatiques reclassées, envois perdus sur erreur passagère remis à envoyer, une seule fois', async () => {
+  const B = await import('../src/bootops.js');
+  db.run("INSERT INTO partner_outreach(org,territoire,postal,email,subject,message,status,sent_at,created_at) VALUES('CCI Toulouse','Métropole','31000','accueil@toulouse.cci.fr','s','m','sent',1,1)");
+  const p = db.one("SELECT id FROM prospects WHERE siren='950000001'").id;
+  db.run("UPDATE prospects SET replied_at=1, bounced_at=NULL, status='contacted' WHERE id=?", p);
+  db.run("INSERT INTO contacts(prospect_id,channel,outcome,note,created_at) VALUES(?,'email','reponse','Réponse automatique : absence\nJe suis absent, de retour le 5.',1)", p);
+  const camp = db.one("SELECT campaign_id c FROM campaign_items WHERE prospect_id=?", p).c;
+  db.run("UPDATE campaigns SET status='approved' WHERE id=?", camp);
+  db.run("UPDATE campaign_items SET status='skipped', error='Délai SMTP dépassé' WHERE prospect_id=?", p);
+  const logs = []; const r = await B.cleanupDeliverability(db, (x) => logs.push(x));
+  assert.equal(r.partenaires, 1); assert.equal(r.prospects, 1); assert.equal(r.remisEnEnvoi, 1);
+  assert.match(db.one("SELECT error FROM partner_outreach WHERE email='accueil@toulouse.cci.fr'").error, /réponse automatique/);
+  assert.equal(db.one('SELECT replied_at FROM prospects WHERE id=?', p).replied_at, null, 'plus compté comme réponse');
+  assert.equal(db.one('SELECT status FROM campaign_items WHERE prospect_id=?', p).status, 'ready');
+  assert.match(logs[0], /origine des rebonds/);
+  assert.equal(await B.cleanupDeliverability(db, () => {}), null, 'une seule fois');
 });

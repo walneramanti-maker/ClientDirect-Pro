@@ -58,7 +58,8 @@ export function commercialReport(db, now = Date.now()) {
     reponses: n('SELECT COUNT(*) n FROM prospects WHERE replied_at IS NOT NULL'),
     oppositions: n("SELECT COUNT(*) n FROM prospects WHERE status='optout'"),
     rebonds: n('SELECT COUNT(*) n FROM prospects WHERE bounced_at IS NOT NULL'),
-    demosVues: db.one("SELECT COALESCE(SUM(n),0) n FROM visits_source WHERE source='demo'").n,
+    demosVues: db.one("SELECT COALESCE(SUM(n),0) n FROM funnel WHERE step='demo_vue'").n,
+    liensDemoOuverts: db.one("SELECT COALESCE(SUM(n),0) n FROM funnel WHERE step='demo_lien'").n,
     // Qualifiées : adresse vérifiée, sans rebond ni opposition, hors réseaux et structures publiques, site analysé sans offre équivalente
     qualifiees: db.all("SELECT name, email, website, site_status, site_flags FROM prospects WHERE email_ok=1 AND bounced_at IS NULL AND status IN ('new','contacted')").filter((p) => !isFranchise(p) && !siteBlocker(p)).length,
     envoisReussis: n('SELECT COUNT(*) n FROM campaign_sends'),

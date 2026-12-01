@@ -165,8 +165,10 @@ export function sentToday(db, now = Date.now()) { const d0 = now - (now % 864e5)
 export function dailyCap(db, now = Date.now()) {
   const day = new Date(now).toISOString().slice(0, 10);
   const st = (() => { try { return JSON.parse(db.one("SELECT v FROM meta WHERE k='campaign_cap'")?.v || 'null'); } catch { return null; } })();
-  if (st?.day === day && st.cap >= config.campaignDailyMax) return st.cap; // plancher relevé : appliqué tout de suite
   const floor = config.campaignDailyMax, ceil = Math.max(floor, config.campaignDailyCeiling);
+  const prudentCap = Math.max(20, Math.floor(floor / 2));
+  // Déjà calculé aujourd'hui : réutilisé, sauf si la délivrabilité s'est dégradée depuis (contrôle à chaque passage, pas seulement à minuit)
+  if (st?.day === day && (st.prudent || st.cap >= floor)) { if (st.prudent || !deliverability(db, now).bad) return st.cap; }
   const prev = st?.cap || floor; const w0 = now - 7 * 864e5; const y0 = now - (now % 864e5) - 864e5;
   const sends7 = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=?', w0).n;
   const bounces7 = db.one('SELECT COUNT(*) n FROM prospects WHERE bounced_at>=?', w0).n;
@@ -174,14 +176,29 @@ export function dailyCap(db, now = Date.now()) {
   const sentYesterday = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=? AND sent_at<?', y0, y0 + 864e5).n + db.one("SELECT COUNT(*) n FROM partner_outreach WHERE status='sent' AND sent_at>=? AND sent_at<?", y0, y0 + 864e5).n;
   const br = sends7 ? bounces7 / sends7 : 0, orr = sends7 ? optouts7 / sends7 : 0;
   let cap = prev; let why = 'inchangé';
-  if (sends7 >= 50 && (br > 0.05 || orr > 0.03)) { cap = floor; why = `délivrabilité à surveiller (rebonds ${(br * 100).toFixed(1)} %, oppositions ${(orr * 100).toFixed(1)} %) : retour au plafond de départ`; recordIncident(db, { kind: 'campagne', severity: 'warning', message: `Plafond d'envoi ramené à ${floor} : ${why}` }); }
+  let prudent = false;
+  // Délivrabilité dégradée : le plafond de départ (60) ne suffit pas à protéger la boîte d'envoi. Mode prudent : moitié du plafond
+  // de départ, et premiers messages réservés aux adresses les plus sûres (voir sendNext), tant que les rebonds dépassent 5 %.
+  if (sends7 >= 50 && (br > 0.05 || orr > 0.03)) { prudent = true; cap = prudentCap; why = `mode prudent : rebonds ${(br * 100).toFixed(1)} %, oppositions ${(orr * 100).toFixed(1)} % sur 7 jours (seuils 5 % et 3 %)`; if (!st?.prudent || st.day !== day) recordIncident(db, { kind: 'campagne', severity: 'warning', message: `Plafond d'envoi ramené à ${cap} par jour : ${why}` }); }
+  else if (st?.prudent) { cap = floor; why = 'délivrabilité revenue sous les seuils : retour au plafond de départ'; }
   else if (br < 0.03 && orr < 0.02 && sentYesterday >= Math.floor(prev * 0.8)) { cap = Math.min(ceil, prev + 20); why = cap > prev ? 'délivrabilité bonne et plafond utilisé : +20' : 'plafond maximal atteint'; }
   else why = sentYesterday < Math.floor(prev * 0.8) ? 'plafond de la veille non utilisé : pas de hausse' : 'rebonds ou oppositions au-dessus du seuil de hausse';
-  cap = Math.max(floor, Math.min(ceil, cap));
-  db.run("INSERT INTO meta(k,v) VALUES('campaign_cap',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", JSON.stringify({ day, cap, why, sends7, bounces7, optouts7, sentYesterday }));
+  cap = prudent ? prudentCap : Math.max(floor, Math.min(ceil, cap));
+  db.run("INSERT INTO meta(k,v) VALUES('campaign_cap',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", JSON.stringify({ day, cap, why, prudent, sends7, bounces7, optouts7, sentYesterday }));
   console.log(`Plafond d'envoi du jour : ${cap} (${why} ; 7 j : ${sends7} envois, ${bounces7} rebonds, ${optouts7} oppositions ; veille : ${sentYesterday})`);
   return cap;
 }
+/** Taux de rebonds et d'oppositions sur 7 jours (au moins 50 envois pour conclure). */
+export function deliverability(db, now = Date.now()) {
+  const w0 = now - 7 * 864e5;
+  const sends = db.one('SELECT COUNT(*) n FROM campaign_sends WHERE sent_at>=?', w0).n;
+  const bounces = db.one('SELECT COUNT(*) n FROM prospects WHERE bounced_at>=?', w0).n;
+  const optouts = db.one("SELECT COUNT(*) n FROM contacts WHERE outcome='opposition' AND created_at>=?", w0).n;
+  const br = sends ? bounces / sends : 0, orr = sends ? optouts / sends : 0;
+  return { sends, bounces, optouts, br, orr, bad: sends >= 50 && (br > 0.05 || orr > 0.03) };
+}
+/** Boîtes de fournisseurs d'accès : souvent recopiées d'anciens annuaires et abandonnées (3 des 4 rebonds de novembre). */
+export const ISP_MAIL = /@(orange|wanadoo|bbox|free|sfr|neuf|club-internet|aliceadsl|numericable|laposte|voila|cegetel|noos|9online|libertysurf|tiscali)\.(fr|net)$/i;
 /** Espacement adapté au plafond : 8 min à 40 envois par jour, jusqu'à 5 min au plafond maximal (fenêtre de 9 h à 18 h dans 4 fuseaux). */
 export const gapMinutes = (cap) => Math.min(config.campaignGapMin, Math.max(5, Math.floor(900 / Math.max(1, cap))));
 /** Une relance s'arrête dès que l'entreprise a répondu, s'est opposée, s'est inscrite, a refusé ou si l'adresse est invalide. */
@@ -205,7 +222,10 @@ export async function sendNext(db, { now = Date.now(), send = sendMail } = {}) {
   const sentBy = db.all("SELECT p.postal FROM campaign_sends s JOIN campaign_items i ON i.id=s.item_id JOIN prospects p ON p.id=i.prospect_id WHERE s.step=0");
   const domSent = sentBy.filter((r) => dom(r.postal)).length; const favorDom = domSent * 2 <= sentBy.length; // à égalité, l'Outre-mer (Guyane prioritaire) passe d'abord
   const fresh = db.all(`${base} AND i.status='ready' ORDER BY c.approved_at, i.id LIMIT 200`).sort((a, b) => (favorDom ? Number(dom(b.postal)) - Number(dom(a.postal)) : Number(dom(a.postal)) - Number(dom(b.postal))));
+  const prudent = !!JSON.parse(db.one("SELECT v FROM meta WHERE k='campaign_cap'")?.v || '{}').prudent;
   for (const it of [...due, ...fresh]) {
+    // Mode prudent : premiers messages aux boîtes de fournisseurs d'accès reportés (pas retirés) jusqu'au retour d'une bonne délivrabilité
+    if (prudent && !it.follow && ISP_MAIL.test(it.to_addr || '')) continue;
     if (it.pstatus === 'optout' || isSuppressed(db, { siren: it.siren, email: it.to_addr })) { db.run(`UPDATE campaign_items SET ${it.follow ? 'next_at=NULL' : "status='skipped'"}, error='opposition' WHERE id=?`, it.id); continue; }
     if (!businessHours(it, now)) continue;
     const step = it.follow ? it.step + 1 : 0;
@@ -228,6 +248,9 @@ export async function sendNext(db, { now = Date.now(), send = sendMail } = {}) {
       db.run("UPDATE prospects SET status=CASE WHEN status='new' THEN 'contacted' ELSE status END, last_contact_at=? WHERE id=?", now, it.prospect_id);
       return { sent: it.id, step };
     } catch (e) {
+      // Erreur passagère (délai dépassé, serveur occupé 4xx, coupure) : le message validé reste à envoyer, il sera retenté.
+      // Seul un refus définitif (5xx) retire l'adresse.
+      if (!/^SMTP 5/.test(e.message)) { db.run('UPDATE campaign_items SET error=? WHERE id=?', `nouvel essai prévu : ${String(e.message).slice(0, 150)}`, it.id); recordIncident(db, { kind: 'campagne', severity: 'info', message: `Envoi reporté (erreur passagère) : ${String(e.message).slice(0, 140)}` }); return { error: e.message, retry: true }; }
       db.run(`UPDATE campaign_items SET ${it.follow ? 'next_at=NULL' : "status='skipped'"}, error=? WHERE id=?`, String(e.message).slice(0, 200), it.id);
       if (/^SMTP 55[0-3]/.test(e.message)) db.run('UPDATE prospects SET bounced_at=? WHERE id=?', now, it.prospect_id);
       recordIncident(db, { kind: 'campagne', severity: /^SMTP 5|auth/i.test(e.message) ? 'warning' : 'info', message: `Envoi refusé : ${String(e.message).slice(0, 140)}` });

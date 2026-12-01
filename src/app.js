@@ -505,12 +505,9 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     const row = demoTenantByToken(db, c.params.token);
     if (!row) return html(c.res, V.messagePage('Démonstration terminée', 'Ce site a été activé ou la démonstration n’existe plus.', ['Découvrir ClientDirect Pro', '/']), 404);
     // Consultation par l'administrateur (connecté), un robot ou un logiciel de vérification de liens : jamais comptée
-    const realView = !c.session && !F.isBot(c.req) && c.cookies.cdp_audit !== '1';
-    if (realView) { recordDemoView(db, row); F.count(db, 'demo_vue');
-      // Compteur anonyme par campagne (aucune donnée sur l'entreprise) : mesure des résultats réels de chaque campagne
-      const camp = row.prospect_id && db.one("SELECT i.campaign_id c FROM campaign_items i WHERE i.prospect_id=? AND i.status='sent' ORDER BY i.id DESC LIMIT 1", row.prospect_id);
-      if (camp) F.count(db, 'demo_campagne', `campagne:${camp.c}`); }
-    if (realView && row.prospect_id && config.trackDemoViews) emit(db, 'demo_vue', { entreprise: row.name, prospect_id: row.prospect_id }, row.id);
+    // Ouverture brute du lien (y compris les antivirus de messagerie qui « cliquent » chaque lien) : comptée à part, jamais comme
+    // démonstration consultée. La consultation réelle est comptée par la balise du navigateur (/f/vu), voir demoSeen.
+    if (!c.session && !F.isBot(c.req) && c.cookies.cdp_audit !== '1') F.count(db, 'demo_lien');
     renderSite(c, loadTenant(db, 'id', row.id), `/demo/${c.params.token}`, 'demo', c.params.token);
   });
   siteApi('/demo/:token', demoResolve);
@@ -986,6 +983,15 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
     json(c.res, handleStripeEvent(db, ev));
   });
 
+  /** Démonstration réellement affichée par un navigateur (balise JavaScript : les antivirus de messagerie ne l'exécutent pas). */
+  function demoSeen(token) {
+    const row = demoTenantByToken(db, token); if (!row) return;
+    recordDemoView(db, row); F.count(db, 'demo_vue');
+    // Compteur anonyme par campagne (aucune donnée sur l'entreprise) : mesure des résultats réels de chaque campagne
+    const camp = row.prospect_id && db.one("SELECT i.campaign_id c FROM campaign_items i WHERE i.prospect_id=? AND i.status='sent' ORDER BY i.id DESC LIMIT 1", row.prospect_id);
+    if (camp) F.count(db, 'demo_campagne', `campagne:${camp.c}`);
+    if (row.prospect_id && config.trackDemoViews) emit(db, 'demo_vue', { entreprise: row.name, prospect_id: row.prospect_id }, row.id);
+  }
   // ---------- point d'entrée ----------
   return async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
@@ -1034,6 +1040,7 @@ ${launchState().active ? `- Offre de lancement : mise en service offerte aux 10 
         const today = new Date().toISOString().slice(0, 10); const own = [mainHost, config.rootDomain].filter(Boolean);
         const r = { headers: { ...req.headers, referer: String(f.r || '').slice(0, 300) } };
         if (p === '/inscription') F.count(db, 'page_inscription', F.channelOf(r, u, own));
+        { const dm = /^\/demo\/([A-Za-z0-9_-]{8,80})$/.exec(p); if (dm) demoSeen(dm[1]); }
         if (!(p === '/' || /^\/(metiers|territoires|exemple|tarifs|demo|guides)(\/|$)/.test(p) || p === '/exemples')) return;
         F.count(db, 'page:' + (p === '/' ? 'accueil' : p.split('/')[1]), '');
         if (cookies.cdp_v !== today) { F.count(db, 'visite', F.channelOf(r, u, own)); extra.push(cookie('cdp_v', today, { maxAge: 86400 })); }

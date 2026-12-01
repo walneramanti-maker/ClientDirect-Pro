@@ -83,7 +83,12 @@ test('démonstrations : vues réelles comptées, administrateur et robots exclus
     assert.equal((await app.client().get('/demo/' + tok, { 'user-agent': 'curl/8.0' })).status, 200);
     assert.equal(n(), 0, 'robot ignoré');
     await app.client().get('/demo/' + tok, { 'user-agent': 'Mozilla/5.0 (iPhone)' });
-    assert.equal(n(), 1, 'vraie visite comptée');
+    assert.equal(n(), 0, 'lien ouvert sans affichage réel (antivirus de messagerie) : pas une démonstration consultée');
+    assert.ok(db.one("SELECT COALESCE(SUM(n),0) n FROM funnel WHERE step='demo_lien'").n >= 1, 'ouverture brute comptée à part');
+    const b = app.client(); await b.post('/f/vu', { p: '/demo/' + tok, s: '', r: '', w: '0' }, { 'user-agent': 'Mozilla/5.0 (iPhone)' });
+    assert.equal(n(), 1, 'page réellement affichée par un navigateur : comptée');
+    await app.client().post('/f/vu', { p: '/demo/' + tok, s: '', r: '', w: '1' }, { 'user-agent': 'Mozilla/5.0 (iPhone)' });
+    assert.equal(n(), 1, 'navigateur piloté par un programme : ignoré');
   } finally { app.close(); }
 });
 

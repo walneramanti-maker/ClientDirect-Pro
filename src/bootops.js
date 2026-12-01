@@ -984,3 +984,34 @@ export function removeCommitmentVariants(db, log = console.log) {
   log(`Sans engagement (variantes) : ${n} message(s) corrigé(s) ; mentions « 12 mois » restantes : ${reste} ${JSON.stringify(exemples)}`);
   return n;
 }
+/**
+ * 01/12 : remise en ordre après analyse.
+ * 1. Réponses automatiques déjà reçues (CCI Toulouse, Ordre des experts-comptables, et toute réponse de prospect qui en est une) :
+ *    reclassées « automatique », jamais comptées comme réponses commerciales ; relances rétablies pour les prospects concernés.
+ * 2. Messages validés retirés à tort sur une erreur passagère (délai SMTP dépassé, 4xx) : remis à envoyer.
+ * 3. Rebonds : origine de chaque adresse journalisée pour corriger la source.
+ */
+export async function cleanupDeliverability(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='nettoyage_delivrabilite_0112'")) return null;
+  const { isAutoReply } = await import('./imap.js');
+  const out = { partenaires: 0, prospects: 0, remisEnEnvoi: 0 };
+  for (const [email, txt] of [['accueil@toulouse.cci.fr', 'accusé de réception automatique (orientation sous 48 h ouvrées)'], ['communication@experts-comptables.org', 'réponse automatique : adresse qui ne traite plus les demandes, passer par le formulaire en ligne']]) {
+    out.partenaires += Number(db.run("UPDATE partner_outreach SET error=? WHERE LOWER(email)=? AND status='sent'", `réponse automatique : ${txt}`, email).changes);
+  }
+  for (const c of db.all("SELECT c.id, c.prospect_id, c.note FROM contacts c WHERE c.channel='email' AND c.outcome='reponse'")) {
+    if (!isAutoReply({ subject: c.note.split('\n')[0] || '' }, c.note)) continue;
+    db.run("UPDATE contacts SET outcome='automatique' WHERE id=?", c.id); out.prospects++;
+    if (!db.one("SELECT 1 FROM contacts WHERE prospect_id=? AND channel='email' AND outcome IN ('reponse','refus','opposition')", c.prospect_id)) {
+      db.run('UPDATE prospects SET replied_at=NULL WHERE id=?', c.prospect_id);
+      db.run("UPDATE campaign_items SET next_at=COALESCE(next_at, ?) WHERE prospect_id=? AND status='sent' AND step<2", Date.now() + 864e5, c.prospect_id);
+    }
+  }
+  out.remisEnEnvoi = Number(db.run(`UPDATE campaign_items SET status='ready', error='remis à envoyer : erreur passagère le premier jour' WHERE status='skipped' AND (error LIKE 'Délai SMTP%' OR error LIKE 'SMTP 4%' OR error LIKE '%ECONNRESET%' OR error LIKE '%ETIMEDOUT%' OR error LIKE '%socket%')
+    AND NOT EXISTS (SELECT 1 FROM campaign_sends s WHERE s.item_id=campaign_items.id) AND campaign_id IN (SELECT id FROM campaigns WHERE status='approved')
+    AND prospect_id IN (SELECT id FROM prospects WHERE status NOT IN ('optout','converted','lost') AND bounced_at IS NULL)`).changes);
+  const rebonds = db.all("SELECT p.name, p.website, p.contact_source, p.email, p.site_status FROM prospects p WHERE p.bounced_at IS NOT NULL ORDER BY p.bounced_at DESC LIMIT 20")
+    .map((p) => ({ entreprise: p.name, domaine: String(p.email || '').split('@')[1] || '', site: p.website || '', source: p.contact_source || '', siteStatut: p.site_status || '' }));
+  db.run("INSERT INTO meta(k,v) VALUES('nettoyage_delivrabilite_0112',?)", JSON.stringify(out));
+  log(`Délivrabilité (01/12) : ${JSON.stringify(out)} ; origine des rebonds : ${JSON.stringify(rebonds)}`);
+  return out;
+}
