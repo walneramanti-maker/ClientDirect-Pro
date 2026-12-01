@@ -391,6 +391,14 @@ export async function siteAuditPass(db, { max = 80, now = Date.now(), fetchPage 
     if (html) {
       const s = analyzeSite({ url: p.site, html });
       saveSite(db, p.id, s, now); if (!p.website) db.run("UPDATE prospects SET website=? WHERE id=? AND (website IS NULL OR website='')", p.site, p.id);
+      // Adresse publiée aujourd'hui par l'entreprise sur son propre site : prioritaire sur une adresse recopiée d'un annuaire
+      // (les 4 rebonds de novembre venaient d'adresses OpenStreetMap périmées, dont 2 alors que le site affichait une autre adresse)
+      const siteDom = (() => { try { return new URL(p.site).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } })();
+      const shown = [...new Set((html.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/g) || []).map((e) => e.toLowerCase()))].filter((e) => siteDom && e.endsWith('@' + siteDom) && !/\.(png|jpe?g|gif|webp|svg)$/.test(e) && !/^(noreply|no-reply|wordpress|example|exemple)@/.test(e));
+      if (shown.length && !shown.includes(String(p.email).toLowerCase())) {
+        db.run("UPDATE prospects SET email=?, email_ok=NULL, email_checked_at=NULL, contact_source=TRIM(COALESCE(contact_source,'') || ' ; adresse lue sur le site de l''entreprise') WHERE id=?", shown[0], p.id);
+        r.adressesMisesAJour = (r.adressesMisesAJour || 0) + 1;
+      }
       r.lus++; if (s.booking) r.reservation++; if (s.status === 'récent') r.recents++; else r.vieillissants++;
       return;
     }

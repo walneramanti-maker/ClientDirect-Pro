@@ -218,3 +218,13 @@ test('remise en ordre du 01/12 : réponses automatiques reclassées, envois perd
   assert.match(logs[0], /origine des rebonds/);
   assert.equal(await B.cleanupDeliverability(db, () => {}), null, 'une seule fois');
 });
+
+test('adresse d’annuaire périmée : remplacée par l’adresse affichée aujourd’hui sur le site de l’entreprise', async () => {
+  const base = { siret: '', naf: '', tpl: 'coiffeur', city: 'NANTES', postal: '44000', address: '', created_on: '2024-01-01', dept: '44' };
+  P.importProspects(db, [{ ...base, siren: '960000001', name: 'SALON PERIME' }]);
+  db.run("UPDATE prospects SET email='ancien@salon-perime.fr', email_ok=1, website='https://www.salon-perime.fr/', contact_source='OpenStreetMap' WHERE siren='960000001'");
+  const r = await E.siteAuditPass(db, { fetchPage: async (u) => (u.includes('salon-perime') ? '<html><head><meta name="viewport"></head><body>Contact : <a href="mailto:contact@salon-perime.fr">contact@salon-perime.fr</a> © 2026</body></html>' : '') });
+  assert.equal(r.adressesMisesAJour, 1);
+  const p = db.one("SELECT email, email_ok, contact_source FROM prospects WHERE siren='960000001'");
+  assert.equal(p.email, 'contact@salon-perime.fr'); assert.equal(p.email_ok, null, 'nouvelle adresse revérifiée avant tout envoi'); assert.match(p.contact_source, /lue sur le site/);
+});
