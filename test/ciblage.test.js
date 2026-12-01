@@ -61,6 +61,22 @@ test('réponse d’un partenaire contacté : alerte immédiate à l’administra
   assert.match(n.payload, /Partenaire : Cabinet Test/);
 });
 
+test('répondeurs automatiques (CCI Toulouse, Ordre des experts-comptables) : pas d’alerte « opportunité », relances maintenues', async () => {
+  const { processReplies, isAutoReply } = await import('../src/imap.js');
+  db.run("INSERT INTO partner_outreach(org,territoire,postal,email,subject,message,status,sent_at,created_at) VALUES('CCI Auto','Métropole','31000','accueil@cci-auto.fr','s','m','sent',1,1)");
+  db.run("INSERT INTO partner_outreach(org,territoire,postal,email,subject,message,status,sent_at,created_at) VALUES('Ordre Auto','Métropole','75000','communication@ordre-auto.org','s','m','sent',1,1)");
+  const before = db.one("SELECT COUNT(*) n FROM outbox WHERE template='admin_prospect_reply'").n;
+  const r = processReplies(db, [
+    { uid: 21, from: 'CCI <accueil@cci-auto.fr>', subject: 'Réponse automatique : Atelier numérique gratuit', text: 'Bonjour, nous accusons réception de votre message. Orientation sous 48 heures ouvrées.' },
+    { uid: 22, from: 'Ordre <communication@ordre-auto.org>', subject: 'Instructions pour compléter votre demande', text: 'Cette messagerie ne prend plus en compte les demandes d’assistance. Remplissez le formulaire en ligne.' }
+  ]);
+  assert.equal(r.automatiques, 2); assert.equal(r.partenaires || 0, 0);
+  assert.equal(db.one("SELECT COUNT(*) n FROM outbox WHERE template='admin_prospect_reply'").n, before, 'aucune alerte pour un répondeur');
+  assert.match(db.one("SELECT error FROM partner_outreach WHERE org='CCI Auto'").error, /réponse automatique/);
+  assert.equal(isAutoReply({ subject: 'Re: Partenariat', autoHeader: true }), true, 'en-tête Auto-Submitted');
+  assert.equal(isAutoReply({ subject: 'Re: Partenariat' }, 'Bonjour, appelons-nous jeudi.'), false, 'vraie réponse humaine');
+});
+
 test('validation du 30/11 : sans campagne n° 6 rien ne se passe (démarrage non retardé)', async () => {
   const B = await import('../src/bootops.js');
   assert.equal(await B.approveCampaign6AndGuyanePartners(db, { resolveMx: async () => { throw new Error('ne doit pas être appelé'); } }, () => {}), null);

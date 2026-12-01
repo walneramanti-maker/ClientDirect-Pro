@@ -27,7 +27,7 @@ export function dailyReport(db, { days = 30, now = Date.now() } = {}) {
     if (!fixedOf.has(m)) fixedOf.set(m, db.one('SELECT COALESCE(SUM(amount_cents),0) c FROM expenses WHERE month=? OR (recurring=1 AND month<=?)', m, m).c / 100 / daysInMonth(m));
     r.fraisFixes = fixedOf.get(m);
   }
-  const list = [...rows.values()].map((r) => ({ ...r, _fraisFixes: r.fraisFixes, revenus: r2(r.revenus), fraisStripe: r2(r.fraisStripe), fraisFixes: r2(r.fraisFixes), benefice: r2(r.revenus - r.fraisStripe - r.fraisFixes) })).reverse();
+  const list = [...rows.values()].map((r) => ({ ...r, _fraisFixes: r.fraisFixes, revenus: r2(r.revenus), fraisStripe: r2(r.fraisStripe), fraisFixes: r2(r.fraisFixes), benefice: r2(r2(r.revenus) - r2(r.fraisStripe) - r2(r.fraisFixes)) })).reverse();
   // Coûts variables du mois en cours (IA, e-mails, WhatsApp), comptés au mois car l'IA est mesurée par mois
   const month = dayIso(now).slice(0, 7); const tc = tenantCosts(db, month);
   const variables = r2(tc.rows.reduce((a, x) => a + (x.costs.ai || 0) + (x.costs.email || 0) + (x.costs.whatsapp || 0), 0));

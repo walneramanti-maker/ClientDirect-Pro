@@ -59,8 +59,10 @@ export function parseFetch(raw) {
     if (cur) { if (/BODY\[HEADER[^\]]*\]\s*$/.test(before)) cur.header = chunk.toString('utf8'); else if (/BODY\[TEXT\](<\d+>)?\s*$/.test(before)) cur.text = chunk; const u = /UID (\d+)/.exec(s.slice(dataStart + len, dataStart + len + 200)); if (!cur.uid && u) cur.uid = Number(u[1]); }
     i = dataStart + len;
   }
-  return msgs.map((m) => { const h = unfold(m.header); return { uid: m.uid, from: decodeWords(hdr(h, 'from')), subject: decodeWords(hdr(h, 'subject')), text: bodyText(h, m.text || Buffer.alloc(0)) }; });
+  return msgs.map((m) => { const h = unfold(m.header); return { uid: m.uid, from: decodeWords(hdr(h, 'from')), subject: decodeWords(hdr(h, 'subject')), text: bodyText(h, m.text || Buffer.alloc(0)), autoHeader: autoHeader(h) }; });
 }
+/** En-têtes posés par les répondeurs automatiques (RFC 3834 et usages courants). */
+const autoHeader = (h) => { const a = hdr(h, 'auto-submitted').trim().toLowerCase(); return (!!a && a !== 'no') || /^(x-autoreply|x-autorespond|x-auto-response-suppress):/im.test(h) || /^precedence:\s*(auto_reply|bulk|junk)/im.test(h); };
 const unfold = (h) => String(h).replace(/\r?\n[ \t]+/g, ' ');
 const hdr = (h, k) => (new RegExp(`^${k}:\\s*(.*)$`, 'im').exec(h) || [])[1] || '';
 function decodeWords(v) {
@@ -101,6 +103,10 @@ export function ownText(text) {
 }
 export const OPTOUT_RE = /\bstop\b|d[ée]sinscri|d[ée]sabonn|ne (plus|pas) (me |nous )?(contacter|recontacter|[ée]crire|relancer|envoyer)|ne plus recevoir|retirez|supprimez (mes|nos)|rayez|unsubscribe|spam/i;
 export const REFUSAL_RE = /pas int[ée]ress|non merci|aucun int[ée]r[êe]t|d[ée]j[àa] un site|pas besoin/i;
+// Réponse automatique (absence, accusé de réception, adresse qui ne traite plus les demandes) : ni opportunité ni réponse humaine
+export const AUTO_SUBJECT_RE = /r[ée]ponse automatique|automatic reply|auto[- ]?(reply|response|r[ée]ponse)|out of office|absence|absent(e)? du bureau|accus[ée] de r[ée]ception|message automatique|instructions pour compl[ée]ter/i;
+export const AUTO_BODY_RE = /(nous )?accusons r[ée]ception|message (g[ée]n[ée]r[ée] )?automatique|ne prend plus en compte|n'est plus (consult[ée]e|lue|active|trait[ée]e)|merci de ne pas r[ée]pondre|je suis (actuellement )?absent|de retour le|remplissez (notre|le) formulaire/i;
+export const isAutoReply = (m, own = '') => !!m.autoHeader || AUTO_SUBJECT_RE.test(m.subject || '') || AUTO_BODY_RE.test(String(own).slice(0, 1500));
 const GENERIC = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|aol|gmx|proton(mail)?|orange|wanadoo|free|sfr|neuf|laposte|bbox|numericable|club-internet|cegetel|aliceadsl|voila|mediaserv|canl|outremer-telecom)\.[a-z.]+$/i;
 
 /** Applique les réponses reçues : rebond, opposition (STOP), refus, ou réponse à traiter (relances arrêtées). */
@@ -122,8 +128,9 @@ export function processReplies(db, msgs, now = Date.now()) {
       // Réponse d'un partenaire contacté (expert-comptable, réseau d'aide à la création…) : opportunité signalée tout de suite
       const po = db.one("SELECT * FROM partner_outreach WHERE status='sent' AND (LOWER(email)=? OR (? != '' AND LOWER(email) LIKE ?)) ORDER BY sent_at DESC LIMIT 1", from, GENERIC.test(dom) ? '' : dom, `%@${dom}`);
       if (po) {
-        r.partenaires = (r.partenaires || 0) + 1;
         const own0 = `${m.subject.replace(/^(re|tr|fwd?)\s*:\s*/gi, '')}\n${ownText(m.text)}`;
+        if (isAutoReply(m, own0) && !OPTOUT_RE.test(ownText(m.text))) { r.automatiques = (r.automatiques || 0) + 1; db.run("UPDATE partner_outreach SET error=? WHERE id=?", `réponse automatique : ${own0.replace(/\s+/g, ' ').slice(0, 160)}`, po.id); continue; }
+        r.partenaires = (r.partenaires || 0) + 1;
         if (OPTOUT_RE.test(own0)) db.run("UPDATE partner_outreach SET error='opposition (réponse STOP)' WHERE id=?", po.id);
         if (config.adminEmail) enqueue(db, { channel: 'email', to: config.adminEmail, template: 'admin_prospect_reply', key: `partenaire:${po.id}:${m.uid}`, payload: { lang: 'fr', prospect: `Partenaire : ${po.org}`, city: po.territoire, email: from, issue: OPTOUT_RE.test(own0) ? 'Le partenaire ne souhaite plus être contacté : aucun autre message ne lui sera envoyé.' : 'Réponse d’un partenaire : répondez-lui personnellement depuis contact@.', extract: own0.slice(0, 600), url: `${config.baseUrl}/admin` } });
         continue;
@@ -131,6 +138,8 @@ export function processReplies(db, msgs, now = Date.now()) {
       r.inconnus++; continue;
     }
     const own = `${m.subject.replace(/^(re|tr|fwd?)\s*:\s*/gi, '')}\n${ownText(m.text)}`;
+    // Répondeur automatique : aucune alerte, les relances continuent (ce n'est pas une réponse humaine)
+    if (isAutoReply(m, own) && !OPTOUT_RE.test(ownText(m.text))) { r.automatiques = (r.automatiques || 0) + 1; db.run("INSERT INTO contacts(prospect_id,channel,outcome,note,created_at) VALUES(?,'email','automatique',?,?)", p.id, own.slice(0, 300), now); continue; }
     let outcome = 'reponse';
     if (OPTOUT_RE.test(own)) { applyOptout(db, p.id, 'réponse STOP par e-mail'); outcome = 'opposition'; r.oppositions++; }
     else if (REFUSAL_RE.test(own)) { db.run("UPDATE prospects SET status=CASE WHEN status='converted' THEN status ELSE 'lost' END WHERE id=?", p.id); outcome = 'refus'; r.refus++; }

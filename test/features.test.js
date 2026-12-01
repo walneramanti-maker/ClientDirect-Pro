@@ -198,9 +198,10 @@ test('statistiques : visites (hors robots), réservations, devis, WhatsApp et as
 });
 test('statistiques : bilan mensuel envoyé une seule fois le 1er du mois', async () => {
   const t = loadTenant(db, 'slug', 'garage-stats');
-  const lastMonthDay = new Date(); lastMonthDay.setUTCDate(1); lastMonthDay.setUTCMonth(lastMonthDay.getUTCMonth() - 1);
+  // Dates fixées dans le futur : le test ne dépend pas du jour où il est lancé (le 1er du mois, d'autres tâches ont déjà tourné)
+  const n0 = new Date(); const lastMonthDay = new Date(Date.UTC(n0.getUTCFullYear(), n0.getUTCMonth() + 2, 1));
   db.run('INSERT INTO stats_daily(tenant_id, day, views, bookings) VALUES(?,?,40,5)', t.id, lastMonthDay.toISOString().slice(0, 10));
-  const first = new Date(); first.setUTCDate(1); first.setUTCHours(12);
+  const first = new Date(Date.UTC(n0.getUTCFullYear(), n0.getUTCMonth() + 3, 1, 12));
   const r1 = await runJobs(db, first.getTime()); assert.ok(r1.monthly >= 1);
   const mail = db.one("SELECT payload FROM outbox WHERE template='monthly_report' AND to_addr='stats@test.fr'");
   const p = JSON.parse(mail.payload); assert.equal(p.views, 40); assert.equal(p.bookings, 5);
@@ -372,8 +373,9 @@ test('alertes : /health passe en erreur si les tâches automatiques sont bloqué
   db.run("INSERT INTO meta(k,v) VALUES('jobs_heartbeat',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", String(Date.now()));
   // DISABLE_JOBS=1 dans les tests : on vérifie la règle directement
   const h = await app.client().json('/health'); assert.equal(h.ok, true); assert.equal(h.env, 'test');
-  cfg.config.disableJobs = false; db.run("UPDATE meta SET v=? WHERE k='jobs_heartbeat'", String(Date.now() - 60 * 60e3));
-  try { const r = await fetch(app.base + '/health'); assert.equal(r.status, 503); } finally { cfg.config.disableJobs = true; }
+  const J = await import('../src/jobs.js'); const hb0 = J.heartbeat.at;
+  cfg.config.disableJobs = false; db.run("UPDATE meta SET v=? WHERE k='jobs_heartbeat'", String(Date.now() - 60 * 60e3)); J.heartbeat.at = Date.now() - 60 * 60e3;
+  try { const r = await fetch(app.base + '/health'); assert.equal(r.status, 503); } finally { cfg.config.disableJobs = true; J.heartbeat.at = hb0; }
 });
 
 // ================= Sécurité =================
