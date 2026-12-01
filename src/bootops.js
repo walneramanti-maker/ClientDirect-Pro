@@ -1015,3 +1015,22 @@ export async function cleanupDeliverability(db, log = console.log) {
   log(`Délivrabilité (01/12) : ${JSON.stringify(out)} ; origine des rebonds : ${JSON.stringify(rebonds)}`);
   return out;
 }
+/** Validation du propriétaire du 01/12 (« Je valide ») : campagne n° 9, exactement les 2 messages présentés dans le dossier du jour. */
+const C9_VALIDES = ['go2drive13@gmail.com', 'zolaconduite@gmail.com'];
+export async function approveCampaign9(db, { resolveMx = null, now = Date.now() } = {}, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne9_validee'")) return null;
+  const c = db.one("SELECT id FROM campaigns WHERE name='Campagne n° 9' AND status='draft' AND channel='email'"); if (!c) return null;
+  const { approveCampaign, mxCheck } = await import('./campaigns.js');
+  const r = { verifiees: 0, ecartees: [], horsListe: 0 };
+  for (const it of db.all("SELECT id, to_addr FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id)) {
+    if (!C9_VALIDES.includes(String(it.to_addr).toLowerCase())) { db.run("UPDATE campaign_items SET status='skipped', error='non présenté dans la version validée le 01/12' WHERE id=?", it.id); r.horsListe++; continue; }
+    r.verifiees++; const v = await mxCheck(it.to_addr, resolveMx);
+    if (v !== 'ok' && v !== 'indéterminé') { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `vérification avant envoi : ${v}`, it.id); r.ecartees.push(`${it.to_addr.replace(/^(.).*@/, '$1***@')} (${v})`); }
+  }
+  approveCampaign(db, c.id, now);
+  r.pretes = db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n;
+  db.run("INSERT INTO meta(k,v) VALUES('campagne9_validee',?)", String(now));
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('campagne.validee',?,?)", `campagne ${c.id} « Campagne n° 9 » validée par l’administrateur le 01/12/2026 : ${r.pretes} e-mail(s)`, now);
+  log(`Campagne n° 9 validée (destinataires vérifiés) : ${JSON.stringify(r)}`);
+  return r;
+}

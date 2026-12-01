@@ -228,3 +228,15 @@ test('adresse d’annuaire périmée : remplacée par l’adresse affichée aujo
   const p = db.one("SELECT email, email_ok, contact_source FROM prospects WHERE siren='960000001'");
   assert.equal(p.email, 'contact@salon-perime.fr'); assert.equal(p.email_ok, null, 'nouvelle adresse revérifiée avant tout envoi'); assert.match(p.contact_source, /lue sur le site/);
 });
+
+test('validation du 01/12 : campagne n° 9 limitée aux 2 messages présentés, une seule fois', async () => {
+  const B = await import('../src/bootops.js');
+  db.run("UPDATE campaigns SET status='canceled' WHERE status='draft'");
+  const cid = Number(db.run("INSERT INTO campaigns(name,channel,size,status,created_at) VALUES('Campagne n° 9','email',3,'draft',1)").lastInsertRowid);
+  const pids = db.all('SELECT id FROM prospects LIMIT 3').map((x) => x.id);
+  ['go2drive13@gmail.com', 'zolaconduite@gmail.com', 'autre@gmail.com'].forEach((a, i) => db.run("INSERT INTO campaign_items(campaign_id,prospect_id,to_addr,message,status) VALUES(?,?,?,?,'ready')", cid, pids[i], a, 'm'));
+  const r = await B.approveCampaign9(db, { resolveMx: async () => [{ exchange: 'mx.gmail.com' }] }, () => {});
+  assert.equal(r.horsListe, 1); assert.equal(r.pretes, 2);
+  assert.equal(db.one('SELECT status FROM campaigns WHERE id=?', cid).status, 'approved');
+  assert.equal(await B.approveCampaign9(db, {}, () => {}), null);
+});
