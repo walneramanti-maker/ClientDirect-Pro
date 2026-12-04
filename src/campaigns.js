@@ -179,7 +179,7 @@ export function dailyCap(db, now = Date.now()) {
   let prudent = false;
   // Délivrabilité dégradée : le plafond de départ (60) ne suffit pas à protéger la boîte d'envoi. Mode prudent : moitié du plafond
   // de départ, et premiers messages réservés aux adresses les plus sûres (voir sendNext), tant que les rebonds dépassent 5 %.
-  if (sends7 >= 50 && (br > 0.05 || orr > 0.03)) { prudent = true; cap = prudentCap; why = `mode prudent : rebonds ${(br * 100).toFixed(1)} %, oppositions ${(orr * 100).toFixed(1)} % sur 7 jours (seuils 5 % et 3 %)`; if (!st?.prudent || st.day !== day) recordIncident(db, { kind: 'campagne', severity: 'warning', message: `Plafond d'envoi ramené à ${cap} par jour : ${why}` }); }
+  if (sends7 >= 50 && (br > 0.05 || orr > 0.03)) { prudent = true; cap = prudentCap; why = `mode prudent : rebonds ${(br * 100).toFixed(1)} %, oppositions ${(orr * 100).toFixed(1)} % sur 7 jours (seuils 5 % et 3 %)`; if (!st?.prudent) recordIncident(db, { kind: 'campagne', severity: 'warning', message: `Plafond d'envoi ramené à ${cap} par jour : ${why}` }); }
   else if (st?.prudent) { cap = floor; why = 'délivrabilité revenue sous les seuils : retour au plafond de départ'; }
   else if (br < 0.03 && orr < 0.02 && sentYesterday >= Math.floor(prev * 0.8)) { cap = Math.min(ceil, prev + 20); why = cap > prev ? 'délivrabilité bonne et plafond utilisé : +20' : 'plafond maximal atteint'; }
   else why = sentYesterday < Math.floor(prev * 0.8) ? 'plafond de la veille non utilisé : pas de hausse' : 'rebonds ou oppositions au-dessus du seuil de hausse';

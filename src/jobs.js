@@ -73,7 +73,11 @@ export async function runJobs(db, now = Date.now()) {
   // 7. Résumé quotidien des incidents à l'administrateur
   const last = db.one("SELECT MAX(created_at) at FROM audit WHERE action='digest'").at || 0;
   if (config.adminEmail && now - last > 20 * 36e5) {
-    const inc = openIncidents(db);
+    // Incidents réglés depuis 48 h (plus aucune répétition) : clos automatiquement
+    db.run('UPDATE incidents SET resolved_at=? WHERE resolved_at IS NULL AND last_at < ?', now, now - 48 * 36e5);
+    // Seuls les vrais problèmes récents sont envoyés : avertissements et incidents critiques des dernières 24 h (les simples
+    // informations, déjà traitées automatiquement, restent visibles dans l'administration sans e-mail)
+    const inc = openIncidents(db).filter((i) => i.severity !== 'info' && i.last_at >= now - 24 * 36e5);
     if (inc.length) { enqueue(db, { channel: 'email', to: config.adminEmail, template: 'admin_digest', payload: { count: inc.length, lines: inc.slice(0, 30).map((i) => `[${i.severity}] ${i.message} (x${i.count})`) } }); r.digest = true; }
     db.run("INSERT INTO audit(action,created_at) VALUES('digest',?)", now);
   }

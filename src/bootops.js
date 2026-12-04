@@ -1078,3 +1078,11 @@ export async function approveCampaign10(db, { resolveMx = null, now = Date.now()
   log(`Campagne n° 10 validée (destinataires vérifiés) : ${JSON.stringify(r)}`);
   return r;
 }
+/** 04/12 : incidents déjà corrigés (lecture OpenStreetMap, délais passagers) et état « mode prudent » clos, une seule fois. */
+export function closeFixedIncidents(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='incidents_corriges_0412'")) return null;
+  const n = Number(db.run(`UPDATE incidents SET resolved_at=? WHERE resolved_at IS NULL AND (message LIKE 'Unexpected token%' OR message LIKE '%aborted due to timeout%' OR message LIKE 'Envoi refusé : Délai SMTP%' OR message LIKE 'Plafond d''envoi ramené%')`, Date.now()).changes);
+  db.run("INSERT INTO meta(k,v) VALUES('incidents_corriges_0412',?)", String(n));
+  log(`Incidents déjà corrigés clos : ${n}`);
+  return n;
+}

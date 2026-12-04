@@ -266,3 +266,18 @@ test('validation du 04/12 : campagne n° 10 = brouillon présenté, limité aux 
   assert.equal(db.one('SELECT status FROM campaign_items WHERE campaign_id=?', newer).status, 'skipped', 'pas de doublon dans le brouillon suivant');
   assert.equal(await B.approveCampaign10(db, { id: cid, valides: [] }, () => {}), null);
 });
+
+test('résumé des incidents : seulement les vrais problèmes récents ; incidents réglés clos d’eux-mêmes', async () => {
+  const { runJobs } = await import('../src/jobs.js');
+  const now = Date.now();
+  db.run('DELETE FROM incidents'); db.run("DELETE FROM audit WHERE action='digest'"); db.run("DELETE FROM outbox WHERE template='admin_digest'");
+  const ins = (sev, msg, at) => db.run('INSERT INTO incidents(fingerprint,kind,severity,message,first_at,last_at) VALUES(?,?,?,?,?,?)', msg, 'test', sev, msg, at, at);
+  ins('info', 'Lecture OpenStreetMap illisible', now - 3600e3);
+  ins('warning', 'Problème ancien déjà réglé', now - 3 * 864e5);
+  ins('warning', 'Problème réel du jour', now - 3600e3);
+  await runJobs(db, now);
+  const d = db.one("SELECT payload FROM outbox WHERE template='admin_digest' ORDER BY id DESC LIMIT 1");
+  assert.ok(d); const p = JSON.parse(d.payload);
+  assert.equal(p.count, 1); assert.match(p.lines[0], /Problème réel du jour/);
+  assert.ok(db.one("SELECT resolved_at FROM incidents WHERE message='Problème ancien déjà réglé'").resolved_at, 'clos automatiquement');
+});
