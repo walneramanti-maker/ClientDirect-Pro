@@ -106,6 +106,13 @@ test('OpenStreetMap : serveur saturé (502), bascule automatique sur un autre se
   assert.equal(list.length, 1); assert.equal(seen.length, 2); assert.notEqual(seen[0], seen[1]);
 });
 
+test('OpenStreetMap : serveur surchargé qui répond 200 avec une erreur XML (03/12) → serveur suivant, pas d’échec', async () => {
+  OSM.resetOsmHealth(); const seen = [];
+  app.net.setFetch(async (url) => { if (String(url).includes('geo.api.gouv.fr')) return jsonResponse([{ nom: 'Paris', centre: { coordinates: [2.38, 48.86] } }]); seen.push(String(url)); return seen.length === 1 ? new Response('<?xml version="1.0"?><osm><remark>runtime error: too busy</remark></osm>', { status: 200 }) : jsonResponse({ elements: [{ tags: { name: 'Test XML', phone: '+33100000001' } }] }); });
+  const list = await OSM.osmPlaces('75011', 'PARIS');
+  assert.equal(list.length, 1); assert.equal(seen.length, 2); assert.notEqual(seen[0], seen[1]);
+});
+
 test('vérification au registre : code postal pris dans l’adresse de la fiche (commune voisine)', async () => {
   let asked = '';
   app.net.setFetch(async (url) => { asked = String(url); return jsonResponse({ results: [] }); });

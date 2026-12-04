@@ -29,7 +29,7 @@ export const resetOsmHealth = () => down.clear();
 export async function osmPlaces(postal, city) {
   const centre = await communeCentre(postal, city).catch(() => null);
   if (!centre) return [];
-  const apis = config.overpassApis; let res = null; let lastErr = '';
+  const apis = config.overpassApis; let res = null; let data = null; let lastErr = '';
   for (let k = 0; k < apis.length; k++) {
     const i = (preferred + k) % apis.length;
     if ((down.get(apis[i]) || 0) > Date.now()) { lastErr = lastErr || 'serveurs OpenStreetMap indisponibles'; continue; }
@@ -41,12 +41,17 @@ export async function osmPlaces(postal, city) {
         signal: AbortSignal.timeout(20000)
       });
     } catch (e) { lastErr = `${e.message}${e.cause?.code ? ' (' + e.cause.code + ')' : ''}`; res = null; down.set(apis[i], Date.now() + 30 * 60e3); continue; }
-    if (res.ok) { preferred = i; break; }
-    lastErr = `OpenStreetMap ${res.status}`; res = null; down.set(apis[i], Date.now() + 30 * 60e3); // saturé ou refusé : serveur suivant
+    if (res.ok) {
+      // Serveur surchargé : il répond 200 avec un message d'erreur XML au lieu des données JSON (258 échecs les 3 et 4/12) :
+      // traité comme une panne de ce serveur, le suivant prend le relais et le code postal n'est pas perdu.
+      const txt = await res.text().catch(() => '');
+      try { data = JSON.parse(txt); preferred = i; break; } catch { lastErr = `OpenStreetMap : réponse illisible (${txt.replace(/\s+/g, ' ').slice(0, 60)})`; }
+    } else lastErr = `OpenStreetMap ${res.status}`;
+    res = null; down.set(apis[i], Date.now() + 30 * 60e3); // saturé ou refusé : serveur suivant
   }
-  if (!res) throw Object.assign(new Error(lastErr || 'OpenStreetMap indisponible'), { stop: true });
+  if (!data) throw Object.assign(new Error(lastErr || 'OpenStreetMap indisponible'), { stop: true });
   const seen = new Set();
-  return ((await res.json()).elements || []).map((e) => e.tags || {}).filter((t) => {
+  return (data.elements || []).map((e) => e.tags || {}).filter((t) => {
     const k = `${t.name}|${t.phone || t['contact:phone'] || t.mobile || t['contact:mobile']}`; if (seen.has(k)) return false; seen.add(k); return !t.disused && !t['disused:shop'];
   }).map((t) => ({
     name: t.name,
