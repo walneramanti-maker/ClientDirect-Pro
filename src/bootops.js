@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // Opérations ponctuelles d'administration au démarrage, pilotées par des variables d'environnement (hébergement sans console).
 // Chacune est idempotente et journalisée ; une opération risquée refuse d'agir au moindre doute.
 import { deleteTenant } from './privacy.js';
@@ -1048,4 +1049,32 @@ export function resendEcamNewAddress(db, log = console.log) {
   db.run("INSERT INTO audit(action,detail,created_at) VALUES('partenaire.valide',?,?)", 'ECAM Guyane : message validé renvoyé à la nouvelle adresse (accord du propriétaire du 04/12)', Date.now());
   log(`ECAM Guyane : message de partenariat validé programmé vers la nouvelle adresse (${Number(r.changes)} ajout)`);
   return Number(r.changes);
+}
+/**
+ * Validation du propriétaire du 04/12 (« Je valide la campagne numéro 10 ») : le brouillon 253 présenté dans le dossier du jour,
+ * limité aux 300 adresses présentées (liste figée). Si la préparation automatique l'a remplacé entre-temps, c'est bien lui
+ * (et ses textes) qui est validé ; les mêmes entreprises sont retirées des brouillons plus récents (jamais deux envois).
+ */
+export async function approveCampaign10(db, { resolveMx = null, now = Date.now(), id = 253, valides = null } = {}, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='campagne10_validee'")) return null;
+  const c = db.one("SELECT id, status FROM campaigns WHERE id=? AND channel='email' AND status IN ('draft','canceled')", id); if (!c) return null;
+  const list = new Set(valides || JSON.parse(fs.readFileSync(new URL('./campagne10-valides.json', import.meta.url), 'utf8')));
+  const { approveCampaign, mxCheck } = await import('./campaigns.js');
+  const r = { verifiees: 0, ecartees: [], horsListe: 0, dejaAilleurs: 0 };
+  for (const it of db.all("SELECT id, to_addr, prospect_id FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id)) {
+    const a = String(it.to_addr || '').toLowerCase();
+    if (!list.has(a)) { db.run("UPDATE campaign_items SET status='skipped', error='non présenté dans la version validée le 04/12' WHERE id=?", it.id); r.horsListe++; continue; }
+    if (db.one("SELECT 1 FROM campaign_items i JOIN campaigns k ON k.id=i.campaign_id WHERE k.status='approved' AND i.id!=? AND (LOWER(i.to_addr)=? OR i.prospect_id=?) AND i.status IN ('ready','sent')", it.id, a, it.prospect_id)) { db.run("UPDATE campaign_items SET status='skipped', error='déjà dans une campagne validée' WHERE id=?", it.id); r.dejaAilleurs++; continue; }
+    r.verifiees++; const v = await mxCheck(it.to_addr, resolveMx);
+    if (v !== 'ok' && v !== 'indéterminé') { db.run("UPDATE campaign_items SET status='skipped', error=? WHERE id=?", `vérification avant envoi : ${v}`, it.id); r.ecartees.push(`${a.replace(/^(.).*@/, '$1***@')} (${v})`); }
+  }
+  db.run("UPDATE campaigns SET status='draft', name='Campagne n° 10' WHERE id=?", c.id);
+  approveCampaign(db, c.id, now);
+  // Les mêmes entreprises ne restent pas dans un brouillon plus récent
+  db.run("UPDATE campaign_items SET status='skipped', error='déjà dans la campagne n° 10' WHERE status='ready' AND campaign_id IN (SELECT id FROM campaigns WHERE status='draft' AND channel='email') AND prospect_id IN (SELECT prospect_id FROM campaign_items WHERE campaign_id=? AND status='ready')", c.id);
+  r.pretes = db.one("SELECT COUNT(*) n FROM campaign_items WHERE campaign_id=? AND status='ready'", c.id).n;
+  db.run("INSERT INTO meta(k,v) VALUES('campagne10_validee',?)", String(now));
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('campagne.validee',?,?)", `campagne ${c.id} « Campagne n° 10 » validée par l’administrateur le 04/12/2026 : ${r.pretes} e-mail(s)`, now);
+  log(`Campagne n° 10 validée (destinataires vérifiés) : ${JSON.stringify(r)}`);
+  return r;
 }

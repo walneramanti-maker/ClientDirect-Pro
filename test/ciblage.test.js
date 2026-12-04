@@ -250,3 +250,19 @@ test('accord du 04/12 : message validé à ECAM Guyane renvoyé tel quel à sa n
     assert.equal(B.resendEcamNewAddress(db, () => {}), null);
   });
 });
+
+test('validation du 04/12 : campagne n° 10 = brouillon présenté, limité aux adresses présentées, même s’il a été remplacé entre-temps', async () => {
+  const B = await import('../src/bootops.js');
+  const cid = Number(db.run("INSERT INTO campaigns(name,channel,size,status,created_at) VALUES('Préparée automatiquement : e-mails (2026-12-04)','email',3,'canceled',1)").lastInsertRowid);
+  const base = { siret: '', naf: '', tpl: 'garage', city: 'BREST', postal: '29200', address: '', created_on: '2024-01-01', dept: '29' };
+  P.importProspects(db, [1, 2, 3].map((k) => ({ ...base, siren: `97000000${k}`, name: `GARAGE C10 ${k}` })));
+  const pids = db.all("SELECT id FROM prospects WHERE siren LIKE '97000000%' ORDER BY siren").map((x) => x.id);
+  ['ok1@gmail.com', 'ok2@gmail.com', 'hors@gmail.com'].forEach((a, i) => db.run("INSERT INTO campaign_items(campaign_id,prospect_id,to_addr,message,status) VALUES(?,?,?,?,'ready')", cid, pids[i], a, 'm'));
+  const newer = Number(db.run("INSERT INTO campaigns(name,channel,size,status,created_at) VALUES('Préparée automatiquement : e-mails (2026-12-05)','email',1,'draft',2)").lastInsertRowid);
+  db.run("INSERT INTO campaign_items(campaign_id,prospect_id,to_addr,message,status) VALUES(?,?,?,?,'ready')", newer, pids[0], 'ok1@gmail.com', 'm');
+  const r = await B.approveCampaign10(db, { id: cid, valides: ['ok1@gmail.com', 'ok2@gmail.com'], resolveMx: async () => [{ exchange: 'mx.gmail.com' }] }, () => {});
+  assert.equal(r.pretes, 2); assert.equal(r.horsListe, 1);
+  const c = db.one('SELECT name, status FROM campaigns WHERE id=?', cid); assert.equal(c.status, 'approved'); assert.equal(c.name, 'Campagne n° 10');
+  assert.equal(db.one('SELECT status FROM campaign_items WHERE campaign_id=?', newer).status, 'skipped', 'pas de doublon dans le brouillon suivant');
+  assert.equal(await B.approveCampaign10(db, { id: cid, valides: [] }, () => {}), null);
+});
