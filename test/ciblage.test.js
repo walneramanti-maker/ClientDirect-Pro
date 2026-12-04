@@ -240,3 +240,13 @@ test('validation du 01/12 : campagne n° 9 limitée aux 2 messages présentés, 
   assert.equal(db.one('SELECT status FROM campaigns WHERE id=?', cid).status, 'approved');
   assert.equal(await B.approveCampaign9(db, {}, () => {}), null);
 });
+
+test('accord du 04/12 : message validé à ECAM Guyane renvoyé tel quel à sa nouvelle adresse, une seule fois', () => {
+  return import('../src/bootops.js').then((B) => {
+    db.run("INSERT INTO partner_outreach(org,territoire,postal,email,subject,message,status,sent_at,created_at) VALUES('ECAM Guyane','Guyane','97300','ecam973@gmail.com','Partenariat','Texte validé','sent',1,1)");
+    assert.equal(B.resendEcamNewAddress(db, () => {}), 1);
+    const n = db.one("SELECT * FROM partner_outreach WHERE email='gleveque@ecam97.fr'");
+    assert.equal(n.status, 'ready'); assert.equal(n.message, 'Texte validé'); assert.equal(n.subject, 'Partenariat');
+    assert.equal(B.resendEcamNewAddress(db, () => {}), null);
+  });
+});

@@ -1034,3 +1034,18 @@ export async function approveCampaign9(db, { resolveMx = null, now = Date.now() 
   log(`Campagne n° 9 validée (destinataires vérifiés) : ${JSON.stringify(r)}`);
   return r;
 }
+/**
+ * Accord du propriétaire du 04/12 (« Ok pour ECAM ») : ECAM Guyane a changé d'adresse. Le message de partenariat déjà validé
+ * et envoyé à l'ancienne adresse est renvoyé, sans aucune modification, à la nouvelle adresse indiquée par l'associé. Une seule fois.
+ */
+export function resendEcamNewAddress(db, log = console.log) {
+  if (db.one("SELECT 1 FROM meta WHERE k='ecam_nouvelle_adresse'")) return null;
+  const old = db.one("SELECT * FROM partner_outreach WHERE LOWER(email)='ecam973@gmail.com'"); if (!old) return null;
+  db.run("UPDATE partner_outreach SET error='adresse remplacée par gleveque@ecam97.fr (réponse du 03/12)' WHERE id=?", old.id);
+  const r = db.run("INSERT OR IGNORE INTO partner_outreach(org,territoire,postal,pertinence,email,subject,message,status,created_at) VALUES(?,?,?,?,?,?,?,'ready',?)",
+    old.org, old.territoire, old.postal, old.pertinence, 'gleveque@ecam97.fr', old.subject, old.message, Date.now());
+  db.run("INSERT INTO meta(k,v) VALUES('ecam_nouvelle_adresse',?)", String(Date.now()));
+  db.run("INSERT INTO audit(action,detail,created_at) VALUES('partenaire.valide',?,?)", 'ECAM Guyane : message validé renvoyé à la nouvelle adresse (accord du propriétaire du 04/12)', Date.now());
+  log(`ECAM Guyane : message de partenariat validé programmé vers la nouvelle adresse (${Number(r.changes)} ajout)`);
+  return Number(r.changes);
+}
