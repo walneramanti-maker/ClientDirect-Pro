@@ -67,7 +67,7 @@ export async function createBackup(db, { now = new Date() } = {}) {
     await put(name, data, db.file);
     db.run("INSERT INTO backups(name,bytes,sha256,status,created_at) VALUES(?,?,?,'ok',?)", name, data.length, crypto.createHash('sha256').update(data).digest('hex'), Date.now());
     // Une sauvegarde réussie clôt les incidents de sauvegarde passagers (panne ponctuelle du stockage) ; ils se rouvrent s'ils reviennent
-    db.run("UPDATE incidents SET resolved_at=? WHERE kind='backup' AND resolved_at IS NULL", Date.now());
+    db.run("UPDATE incidents SET resolved_at=? WHERE kind IN ('backup','backup_age') AND resolved_at IS NULL", Date.now());
     const all = await list(db.file); await remove(all.slice(config.backupKeep), db.file);
     return { name, bytes: data.length };
   } catch (e) {
@@ -169,6 +169,7 @@ export async function verifyBackup(db, { now = Date.now() } = {}) {
     if (r.backup.comptes < live.comptes - 2 || r.backup.prospects < live.prospects * 0.5 || r.backup.rendezVous < live.rendezVous - 20)
       throw new Error(`Sauvegarde incomplète (comptes ${r.backup.comptes}/${live.comptes}, prospects ${r.backup.prospects}/${live.prospects})`);
     r.ok = true;
+    db.run("UPDATE incidents SET resolved_at=? WHERE kind='backup_verify' AND resolved_at IS NULL", Date.now());
   } catch (e) {
     r.error = String(e.message).slice(0, 200);
     recordIncident(db, { kind: 'backup_verify', severity: 'critical', message: `Test de restauration échoué : ${r.error}` });

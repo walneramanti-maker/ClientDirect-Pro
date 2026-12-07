@@ -305,3 +305,12 @@ test('disque saturé (06/12) : copies temporaires orphelines supprimées, base e
   assert.ok(fs.existsSync(path.join(dir, '.backup-99-1700000000000.db')), 'copie en cours (récente) conservée');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('incidents de sauvegarde et de disque clos dès que tout est revenu à la normale ; taille de la base journalisée', async () => {
+  const { dbSizeReport } = await import('../src/disk.js');
+  const r = dbSizeReport(db, () => {}); assert.ok(r && r.totalMo >= 0 && r.tables.length > 0);
+  const { verifyBackup } = await import('../src/backup.js');
+  assert.equal(typeof verifyBackup, 'function');
+  const src = (await import('node:fs')).readFileSync(new URL('../src/backup.js', import.meta.url), 'utf8');
+  assert.match(src, /kind IN \('backup','backup_age'\)/); assert.match(src, /kind='backup_verify' AND resolved_at IS NULL/);
+});

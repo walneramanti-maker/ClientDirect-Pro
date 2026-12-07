@@ -33,3 +33,16 @@ export function cleanTempCopies(file = config.dbPath, log = console.log) {
   log(`Disque : ${removed.length} copie(s) temporaire(s) supprimée(s) (${Math.round(freed / 1048576)} Mo libérés) ; libre avant ${before?.libreMo ?? '?'} Mo, après ${after?.libreMo ?? '?'} Mo ; contenu : ${inventory.join(', ')}`);
   return { removed, freedMo: Math.round(freed / 1048576) };
 }
+
+/** Ce qui occupe la base (taille par table si disponible, sinon nombre de lignes) et place récupérable : journalisé au démarrage. */
+export function dbSizeReport(db, log = console.log) {
+  try {
+    const pg = db.raw.prepare('PRAGMA page_size').get().page_size; const pages = db.raw.prepare('PRAGMA page_count').get().page_count; const free = db.raw.prepare('PRAGMA freelist_count').get().freelist_count;
+    let tables = [];
+    try { tables = db.raw.prepare("SELECT name, SUM(pgsize) b FROM dbstat GROUP BY name ORDER BY b DESC LIMIT 8").all().map((t) => `${t.name} ${Math.round(t.b / 1048576)} Mo`); }
+    catch { tables = db.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((t) => ({ t: t.name, n: db.raw.prepare(`SELECT COUNT(*) n FROM "${t.name}"`).get().n })).sort((a, b) => b.n - a.n).slice(0, 8).map((x) => `${x.t} ${x.n} lignes`); }
+    const r = { totalMo: Math.round(pg * pages / 1048576), recuperableMo: Math.round(pg * free / 1048576), tables };
+    log(`Base : ${r.totalMo} Mo dont ${r.recuperableMo} Mo récupérables ; principales tables : ${tables.join(', ')}`);
+    return r;
+  } catch (e) { log(`Taille de la base : ${e.message}`); return null; }
+}

@@ -86,7 +86,9 @@ export async function runJobs(db, now = Date.now()) {
   // 9. Sauvegardes et surveillance de leur fraîcheur
   r.backup = await backupJob(db, now);
   // Test de restauration à blanc une fois par jour (n'affecte pas la base en service)
-  if (remoteConfigured() && now - lastRun(db, 'job.backup_verify') > 20 * 36e5) { r.backupVerify = await verifyBackup(db, { now }).catch((e) => ({ error: e.message })); console.log('Test de restauration :', JSON.stringify({ ok: r.backupVerify.ok, fichier: r.backupVerify.name, erreur: r.backupVerify.error, sauvegarde: r.backupVerify.backup, base: r.backupVerify.live })); }
+  // Après un échec, le test de restauration est refait dans l'heure (et non le lendemain) pour confirmer le retour à la normale
+  const lastVerifyFailed = (() => { try { return JSON.parse(db.one("SELECT detail FROM audit WHERE action='job.backup_verify' ORDER BY id DESC LIMIT 1")?.detail || '{}').ok === false; } catch { return false; } })();
+  if (remoteConfigured() && now - lastRun(db, 'job.backup_verify') > (lastVerifyFailed ? 36e5 : 20 * 36e5)) { r.backupVerify = await verifyBackup(db, { now }).catch((e) => ({ error: e.message })); console.log('Test de restauration :', JSON.stringify({ ok: r.backupVerify.ok, fichier: r.backupVerify.name, erreur: r.backupVerify.error, sauvegarde: r.backupVerify.backup, base: r.backupVerify.live })); }
   // 10. RGPD : durées de conservation (une fois par jour)
   if (now - lastRun(db, 'job.retention') > 20 * 36e5) { r.retention = retentionJob(db, now); mark(db, 'job.retention', now); }
   // 11. Bilan mensuel envoyé à chaque professionnel (le 1er du mois, une seule fois)
@@ -167,7 +169,8 @@ export async function runJobs(db, now = Date.now()) {
   if (r.replies && (r.replies.rebonds || r.replies.reponses || r.replies.oppositions || r.replies.refus)) console.log('Réponses de campagne :', JSON.stringify(r.replies));
   // 14 ter. Disque presque plein : incident (alerte e-mail à l'administrateur quand les e-mails sont configurés)
   { const { diskUsage } = await import('./disk.js'); const d = diskUsage(); r.disque = d && d.utilisePct;
-    if (d?.alerte) recordIncident(db, { kind: 'disk', severity: d.utilisePct >= 95 ? 'critical' : 'warning', message: `Disque de la base rempli à ${d.utilisePct} % (${d.libreMo} Mo libres) : augmenter la taille du disque dans Render` }); }
+    if (d?.alerte) { const { cleanTempCopies } = await import('./disk.js'); cleanTempCopies(undefined, () => {}); recordIncident(db, { kind: 'disk', severity: d.utilisePct >= 95 ? 'critical' : 'warning', message: `Disque de la base rempli à ${d.utilisePct} % (${d.libreMo} Mo libres) : copies temporaires nettoyées automatiquement ; si cela persiste, c'est la base elle-même qui grossit` }); }
+    else if (d) db.run("UPDATE incidents SET resolved_at=? WHERE kind='disk' AND resolved_at IS NULL", now); }
   // 14 quater. Incidents passagers résolus d'eux-mêmes (plus aucune répétition depuis 24 h) : clôturés automatiquement
   { const { autoResolveIncidents } = await import('./bootops.js'); r.incidentsClos = autoResolveIncidents(db, now); }
   // 15. Battement de cœur : prouve que les tâches automatiques tournent

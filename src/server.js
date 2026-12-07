@@ -30,6 +30,7 @@ if (config.restoreOnBoot && !fs.existsSync(config.dbPath)) {
 { const { cleanTempCopies } = await import('./disk.js'); cleanTempCopies(config.dbPath); }
 const db = openDb(config.dbPath, { appEnv: config.appEnv });
 try { db.raw.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { console.log('Point de contrôle du journal : ' + e.message); }
+{ const { dbSizeReport } = await import('./disk.js'); dbSizeReport(db); }
 // Trace de la dernière restauration, visible dans /health (preuve que la reprise après redémarrage fonctionne)
 if (restoredFrom) db.run("INSERT INTO meta(k,v) VALUES('restored_from',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", `${restoredFrom} @ ${new Date().toISOString()}`);
 // Après une migration : première sauvegarde de l'environnement cible IMMÉDIATEMENT, avant d'accepter le trafic.
