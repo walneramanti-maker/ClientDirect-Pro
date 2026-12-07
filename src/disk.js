@@ -20,7 +20,7 @@ export function diskUsage(file = config.dbPath) {
  */
 export function cleanTempCopies(file = config.dbPath, log = console.log) {
   const dir = path.dirname(path.resolve(file)); const base = path.basename(file);
-  const TEMP = new RegExp(`^(\\.backup-\\d+-\\d+\\.db|\\.verification-\\d+-\\d+\\.db|${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.(restauration|migration))(-wal|-shm|-journal)?$`);
+  const TEMP = new RegExp(`^(\\.backup-\\d+-\\d+\\.db(\\.gz)?|\\.verification-\\d+-\\d+\\.db|${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.(restauration|migration))(-wal|-shm|-journal)?$`);
   const before = diskUsage(file); let freed = 0; const removed = []; const inventory = [];
   try {
     for (const n of fs.readdirSync(dir)) {

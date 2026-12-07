@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { pipeline } from 'node:stream/promises';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
@@ -59,7 +60,10 @@ export async function createBackup(db, { now = new Date() } = {}) {
   try { (await import('./disk.js')).cleanTempCopies(db.file, () => {}); } catch { /* sans effet sur la sauvegarde */ }
   try {
     db.raw.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`); // copie cohérente, même pendant l'utilisation
-    const data = encrypt(zlib.gzipSync(fs.readFileSync(tmp), { level: 9 }), secretOf());
+    // Compression en flux (la base dépasse 120 Mo) : seule la copie compressée (~15 Mo) passe en mémoire. Avant, la base entière
+    // était chargée puis compressée en mémoire, au risque d'interrompre le service et de laisser des copies orphelines sur le disque.
+    await pipeline(fs.createReadStream(tmp), zlib.createGzip({ level: 6 }), fs.createWriteStream(tmp + '.gz'));
+    const data = encrypt(fs.readFileSync(tmp + '.gz'), secretOf());
     await put(name, data, db.file);
     db.run("INSERT INTO backups(name,bytes,sha256,status,created_at) VALUES(?,?,?,'ok',?)", name, data.length, crypto.createHash('sha256').update(data).digest('hex'), Date.now());
     // Une sauvegarde réussie clôt les incidents de sauvegarde passagers (panne ponctuelle du stockage) ; ils se rouvrent s'ils reviennent
@@ -70,7 +74,7 @@ export async function createBackup(db, { now = new Date() } = {}) {
     db.run("INSERT INTO backups(name,bytes,sha256,status,error,created_at) VALUES(?,0,'','failed',?,?)", name, String(e.message).slice(0, 300), Date.now());
     recordIncident(db, { kind: 'backup', severity: 'critical', message: `Sauvegarde impossible : ${String(e.message).slice(0, 160)}` });
     throw e;
-  } finally { fs.rmSync(tmp, { force: true }); }
+  } finally { fs.rmSync(tmp, { force: true }); fs.rmSync(tmp + '.gz', { force: true }); }
 }
 
 /**
