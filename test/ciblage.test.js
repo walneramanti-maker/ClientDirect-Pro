@@ -281,3 +281,13 @@ test('résumé des incidents : seulement les vrais problèmes récents ; inciden
   assert.equal(p.count, 1); assert.match(p.lines[0], /Problème réel du jour/);
   assert.ok(db.one("SELECT resolved_at FROM incidents WHERE message='Problème ancien déjà réglé'").resolved_at, 'clos automatiquement');
 });
+
+test('brouillon numéroté vidé par une campagne validée : annulé, ne bloque plus la préparation suivante', async () => {
+  const B = await import('../src/bootops.js');
+  db.run("UPDATE campaigns SET status='canceled' WHERE status='draft'");
+  const vide = Number(db.run("INSERT INTO campaigns(name,channel,size,status,created_at) VALUES('Campagne n° 77','email',1,'draft',1)").lastInsertRowid);
+  const pid = db.one('SELECT id FROM prospects LIMIT 1').id;
+  db.run("INSERT INTO campaign_items(campaign_id,prospect_id,to_addr,message,status) VALUES(?,?,?,?,'skipped')", vide, pid, 'x@gmail.com', 'm');
+  B.freezeNextCampaign(db, () => {});
+  assert.equal(db.one('SELECT status FROM campaigns WHERE id=?', vide).status, 'canceled');
+});

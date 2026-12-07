@@ -688,6 +688,9 @@ export async function approveCampaign5(db, { resolveMx = null, now = Date.now() 
  * campagne numérotée n'attend de validation ; même tri que les n° 4 et 5. Rien n'est validé ni envoyé ici.
  */
 export function freezeNextCampaign(db, log = console.log) {
+  // Brouillon numéroté devenu vide (ses entreprises sont parties dans une campagne validée) : annulé, il ne bloque plus la suite
+  const vides = Number(db.run("UPDATE campaigns SET status='canceled' WHERE status='draft' AND channel='email' AND name LIKE 'Campagne n° %' AND NOT EXISTS (SELECT 1 FROM campaign_items i WHERE i.campaign_id=campaigns.id AND i.status='ready')").changes);
+  if (vides) log(`Brouillons numérotés vides annulés : ${vides}`);
   if (db.one("SELECT 1 FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Campagne n° %'")) return null;
   const last = db.one("SELECT MAX(CAST(substr(name, 13) AS INTEGER)) n FROM campaigns WHERE name LIKE 'Campagne n° %' AND status!='canceled'").n || 0;
   const c = db.one("SELECT id FROM campaigns WHERE status='draft' AND channel='email' AND name LIKE 'Préparée automatiquement%' ORDER BY id DESC LIMIT 1"); if (!c) return null;
