@@ -56,6 +56,7 @@ export async function createBackup(db, { now = new Date() } = {}) {
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const name = `cdp-${stamp}.db.gz.enc`;
   const tmp = path.join(path.dirname(path.resolve(db.file)), `.backup-${process.pid}-${Date.now()}.db`);
+  try { (await import('./disk.js')).cleanTempCopies(db.file, () => {}); } catch { /* sans effet sur la sauvegarde */ }
   try {
     db.raw.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`); // copie cohérente, même pendant l'utilisation
     const data = encrypt(zlib.gzipSync(fs.readFileSync(tmp), { level: 9 }), secretOf());

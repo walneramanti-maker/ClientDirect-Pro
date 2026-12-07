@@ -291,3 +291,17 @@ test('brouillon numéroté vidé par une campagne validée : annulé, ne bloque 
   B.freezeNextCampaign(db, () => {});
   assert.equal(db.one('SELECT status FROM campaigns WHERE id=?', vide).status, 'canceled');
 });
+
+test('disque saturé (06/12) : copies temporaires orphelines supprimées, base et autres fichiers intacts', async () => {
+  const fs = await import('node:fs'); const path = await import('node:path'); const os = await import('node:os');
+  const { cleanTempCopies } = await import('../src/disk.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cdp-disk-')); const dbf = path.join(dir, 'clientdirect.db');
+  const old = Date.now() / 1000 - 3600;
+  for (const n of ['clientdirect.db', '.backup-12-1700000000000.db', '.verification-5-1700000000000.db', 'clientdirect.db.restauration', 'autre.txt', '.backup-99-1700000000000.db']) fs.writeFileSync(path.join(dir, n), 'x'.repeat(1000));
+  for (const n of ['.backup-12-1700000000000.db', '.verification-5-1700000000000.db', 'clientdirect.db.restauration', 'clientdirect.db', 'autre.txt']) fs.utimesSync(path.join(dir, n), old, old);
+  const r = cleanTempCopies(dbf, () => {});
+  assert.deepEqual(r.removed.sort(), ['.backup-12-1700000000000.db', '.verification-5-1700000000000.db', 'clientdirect.db.restauration'].sort());
+  assert.ok(fs.existsSync(dbf), 'base intacte'); assert.ok(fs.existsSync(path.join(dir, 'autre.txt')));
+  assert.ok(fs.existsSync(path.join(dir, '.backup-99-1700000000000.db')), 'copie en cours (récente) conservée');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
